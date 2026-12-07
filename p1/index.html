@@ -443,7 +443,9 @@
   </div>
 </div>
 
-<!-- §29 云端凭证：唯一配置入口，留空即纯本地版；必须先于 module 执行 -->
+<!-- §29 / §42 云端凭证：两个配置入口都留空即纯本地版；必须先于 module 执行。
+     cloud.js 优先读 cloudbase.config.js，旧的 supabase.config.js 仍向后兼容。 -->
+<script src="./cloudbase.config.js"></script>
 <script src="./supabase.config.js"></script>
 
 <!-- §35 启动看门狗：module 或 WebGL 初始化一旦抛错，main.js 末尾那句
@@ -476,6 +478,6 @@
 })();
 </script>
 <!-- §37 版本号：每轮改完源码后递增，强制浏览器重新解析入口 module -->
-<script type="module" src="./src/main.js?v=40b"></script>
+<script type="module" src="./src/main.js?v=42a"></script>
 </body>
 </html>

@@ -4,11 +4,13 @@
  * 原则：
  *  1) 没有任何配置也必须能用 —— 刻名与留言全部落 localStorage，
  *     离线、无账号、无网络都能跑通。
- *  2) 有配置就自动上云 —— 只要页面里存在：
- *       window.XIANXIA_SUPABASE = { url, anonKey }
- *     就改用 Supabase REST（表 messages：name / body / created_at）。
- *  3) 凭证绝不写进源码。要么在 index.html 里单独放一行配置，
- *     要么干脆不配 —— 不配就是本地版，功能不残缺。
+ *  2) 有配置就自动上云 —— 页面里存在
+ *       window.XIANXIA_CLOUDBASE = { envId, accessKey }   （§42，优先）
+ *     或旧的 window.XIANXIA_SUPABASE = { url, anonKey }  （§29，仍兼容）
+ *     即启用 REST（表 messages：name / body / created_at）。
+ *  3) §42 起所有 REST 统一走 cloud.js（cloudGet / cloudPost），
+ *     不再自己拼 /rest/v1 路径 —— 否则换后端时这里会漏掉。
+ *  4) 凭证绝不写进源码；不配就是本地版，功能不残缺。
  */
 
 import {
@@ -89,13 +91,7 @@ export function visitStats() {
   };
 }
 
-function cloud() {
-  // §29 统一走 cloud.js 的配置读取（留言板原有 REST 逻辑不变）
-  const c = cloudConfig();
-  return c ? { url: c.url, anonKey: c.key } : null;
-}
-
-/* ---------- §29 签到簿云端同步（Supabase visits 表） ----------
+/* ---------- §29 签到簿云端同步（云端 visits 表） ----------
  * 留言板本来就是「云端优先 + 失败回退」，签到簿补上同一条链路：
  * 启动拉云端 200 条，按「同名同日」与本地合并去重后写回，再通知重绘碑拓。
  * 本地 signIn 仍是同步即时生效，POST 只是后台补一条。 */
@@ -143,15 +139,12 @@ function localPush(item) {
 
 /** @returns {{source:'local'|'cloud', items:Array, failed?:boolean}} */
 export async function loadMessages() {
-  const c = cloud();
-  if (!c) return { source: 'local', items: localList() };
+  if (!cloudConfig()) return { source: 'local', items: localList() };
   try {
-    const r = await fetch(
-      `${c.url}/rest/v1/messages?select=name,body,created_at&order=created_at.desc&limit=30`,
-      { headers: { apikey: c.anonKey, Authorization: `Bearer ${c.anonKey}` } },
-    );
-    if (!r.ok) throw new Error('http ' + r.status);
-    const items = await r.json();
+    // §42 统一走 cloud.js：CloudBase / Supabase 的基址与鉴权由 cloudConfig() 决定
+    const items = await cloudGet(
+      'messages', 'select=name,body,created_at&order=created_at.desc&limit=30');
+    if (!Array.isArray(items)) throw new Error('bad rows');
     return { source: 'cloud', items: items.map(normalize) };
   } catch {
     // 云端失败不能把留言板变成空白：退回本地那份，并标记 failed
@@ -170,20 +163,10 @@ function normalize(m) {
 /** @returns {{source:'local'|'cloud', failed?:boolean}} */
 export async function postMessage(name, body) {
   const item = normalize({ name, body, created_at: new Date().toISOString() });
-  const c = cloud();
-  if (!c) { localPush(item); return { source: 'local' }; }
+  if (!cloudConfig()) { localPush(item); return { source: 'local' }; }
   try {
-    const r = await fetch(`${c.url}/rest/v1/messages`, {
-      method: 'POST',
-      headers: {
-        apikey: c.anonKey,
-        Authorization: `Bearer ${c.anonKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify({ name: item.name, body: item.body }),
-    });
-    if (!r.ok) throw new Error('http ' + r.status);
+    // §42 统一走 cloud.js；created_at 交给数据库默认值，与旧 REST 行为一致
+    await cloudPost('messages', [{ name: item.name, body: item.body }], 'return=minimal');
     return { source: 'cloud' };
   } catch {
     localPush(item);
