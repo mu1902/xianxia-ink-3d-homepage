@@ -1,0 +1,18 @@
+# ---- 依赖（75MB，不入库；用 npm install 还原）----
+node_modules/
+
+# ---- 校准 / 验证截图原件 ----
+# p0 132 张 + p1 620 张，合计约 1.2G，不入库。
+# 每轮精选的 27 张关键帧已复制到 docs/screenshots/ 随仓库归档。
+p0/*.png
+p1/*.png
+p0/*.jpg
+p1/*.jpg
+
+# ---- 系统与临时文件 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.log
+__pycache__/
