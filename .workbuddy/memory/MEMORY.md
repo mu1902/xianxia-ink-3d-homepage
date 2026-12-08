@@ -33,3 +33,13 @@
 - `docs/cloudbase.sql` 是 CloudBase 上线要执行的建表脚本：RLS 按动作拆 policy，anon 只读三表 + 仅 visits/messages 可 INSERT，UPDATE/DELETE 默认拒绝，articles 不开放匿名写。**已知取舍**：文稿整表覆盖 `pushAll()` 会被 RLS 拒，文稿编辑只在本机；留言 / 签到跨设备正常。要文稿跨设备需接身份认证（§43 待办）。
 - 前端绝不写 API Key / `service_role`；Publishable Key 可公开发但仓库保持留空，部署时单独注入该 config 文件。
 - 入口版本 `?v=42a`（p0 / p1 双页一致）；上传静态托管必须 ignore `p0/*.png` `p1/*.png` `node_modules/`，子模块无 `?v=` query，靠短 TTL + CDN 目录刷新。
+
+## CloudBase 已上线（2026-12-08，§43）
+
+- **环境**：`overseas-otter-d1gbix3wgff6ec230`（`ap-shanghai` / 体验版 `baas_trial` / PG `SHARED` / `RuntimeMode=postgresql`），到期 `2027-06-08` 且未开自动续费。
+- **线上地址**：`https://overseas-otter-d1gbix3wgff6ec230-1253520898.tcloudbaseapp.com/`（根路径即主场景，`/p0/index.html` 是调试页）。
+- **部署结构**：站点根 = p1 展平（index.html / cloudbase.config.js / supabase.config.js / src/** / vendor/**），p0 在 `/p0/`。上传白名单仅 `.html/.js/.css/.json/.svg/字体`，共 37 文件 1.90MB；**绝不能上传 `p0/*.png` `p1/*.png` node_modules**（约 1.2G）。`manageHosting(upload, cloudPath="/")` 的 `successCount` 是批次统计，以 `queryHosting(findFiles)` 为准。
+- **密钥不入库**：`p1/cloudbase.config.js` 仓库里永远留空；部署时生成 `_deploy_stage/`（已加入 `.gitignore`）注入 `envId` + Publishable Key 后上传，用完删除。Key 可随时用 `queryAppAuth(getPublishableKey)` 取回；API Key / service_role 绝不进前端。
+- **数据库**：DDL 必须走 `managePgDatabase(applyMigration)`（会落盘 `cloudbase/migrations/<version>_<name>.sql` 并入库），GRANT/RLS 走 `execute`。已建三表 + 5 条 policy（`cloudbase/migrations/20261208093425_init_xianxia_tables.sql`）。
+- **已知限制**：① 体验版 `addSecurityDomain` 被拒（默认静态域名已在白名单，线上 OK，本地 8124 不能直连云端）；② `articles` 匿名写被 RLS 拒（401），文稿编辑只在本机、留言/签到跨设备正常，要文稿同步需接身份认证（§44 待办）；③ 默认域名仅建议测试，绑自有域名要升级个人版 + ICP 备案。
+- **启动看门狗**：线上 CDN 首屏约 1MB 模块链 + WebGL 可能超过 6s，已将超时改 15s，并加 `#loading.fail.done` 高特异性规则 + main.js 成功时 `remove('fail')`；以后改动加载层务必保留这三重保险。入口版本现为 `?v=42b`。
