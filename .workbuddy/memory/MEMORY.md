@@ -30,7 +30,7 @@
 - **继续用裸 fetch PostgREST，不引入 `@cloudbase/js-sdk`**：项目是零构建纯静态，无打包器 / `import.meta.env`；接 SDK 要多一个 CDN 全量脚本或 importmap 条目，并重写四个数据函数。需要登录态（authenticated token）时再评估。
 - 配置入口 `p1/cloudbase.config.js`（`envId` / `accessKey` / `region` / `dataApiBase`，留空 = 本地版）；`cloud.js` 的 `cloudConfig()` 返回 `{base,key,kind,headers}`，**CloudBase 优先、旧 `XIANXIA_SUPABASE` 兜底**；CloudBase 基址 `https://{envId}.api.tcloudbasegateway.com/v1/rdb/rest`，鉴权只有 `Authorization: Bearer <Publishable Key>`（不带 apikey）。四个数据函数签名不变。
 - `features.js` 的 messages 已全部收口到 `cloudGet/cloudPost`，**全项目不许再出现硬编码 `/rest/v1`**（换后端会漏）。
-- `docs/cloudbase.sql` 是 CloudBase 上线要执行的建表脚本：RLS 按动作拆 policy，anon 只读三表 + 仅 visits/messages 可 INSERT，UPDATE/DELETE 默认拒绝，articles 不开放匿名写。**已知取舍**：文稿整表覆盖 `pushAll()` 会被 RLS 拒，文稿编辑只在本机；留言 / 签到跨设备正常。要文稿跨设备需接身份认证（§43 待办）。
+- `docs/cloudbase.sql` 是 CloudBase 上线要执行的建表脚本：RLS 按动作拆 policy，anon 只读三表 + 仅 visits/messages 可 INSERT，UPDATE/DELETE 默认拒绝，articles 不开放匿名表写。~~文稿只在本机~~ 已由 §44 解决：站主经「镇 山 古 剑」菜单输入密码 → DB 函数 `owner_check` 发 6h token → `owner_push_articles` 特权函数代写；游客仍只读。留言 / 签到跨设备正常。
 - 前端绝不写 API Key / `service_role`；Publishable Key 可公开发但仓库保持留空，部署时单独注入该 config 文件。
 - 入口版本 `?v=42a`（p0 / p1 双页一致）；上传静态托管必须 ignore `p0/*.png` `p1/*.png` `node_modules/`，子模块无 `?v=` query，靠短 TTL + CDN 目录刷新。
 
@@ -41,7 +41,15 @@
 - **部署结构**：站点根 = p1 展平（index.html / cloudbase.config.js / supabase.config.js / src/** / vendor/**），p0 在 `/p0/`。上传白名单仅 `.html/.js/.css/.json/.svg/字体`，共 37 文件 1.90MB；**绝不能上传 `p0/*.png` `p1/*.png` node_modules**（约 1.2G）。`manageHosting(upload, cloudPath="/")` 的 `successCount` 是批次统计，以 `queryHosting(findFiles)` 为准。
 - **密钥不入库**：`p1/cloudbase.config.js` 仓库里永远留空；部署时生成 `_deploy_stage/`（已加入 `.gitignore`）注入 `envId` + Publishable Key 后上传，用完删除。Key 可随时用 `queryAppAuth(getPublishableKey)` 取回；API Key / service_role 绝不进前端。
 - **数据库**：DDL 必须走 `managePgDatabase(applyMigration)`（会落盘 `cloudbase/migrations/<version>_<name>.sql` 并入库），GRANT/RLS 走 `execute`。已建三表 + 5 条 policy（`cloudbase/migrations/20261208093425_init_xianxia_tables.sql`）。
-- **已知限制**：① 体验版 `addSecurityDomain` 被拒（默认静态域名已在白名单，线上 OK，本地 8124 不能直连云端）；② `articles` 匿名写被 RLS 拒（401），文稿编辑只在本机、留言/签到跨设备正常，要文稿同步需接身份认证（§44 待办）；③ 默认域名仅建议测试，绑自有域名要升级个人版 + ICP 备案。
+- **已知限制**：① 体验版 `addSecurityDomain` 被拒（默认静态域名已在白名单，线上 OK，本地 8124 不能直连云端）；② ~~文稿只在本机~~ 已由 §44 站主门禁解决（见下节）；③ 默认域名仅建议测试，绑自有域名要升级个人版 + ICP 备案。
+
+## 站主门禁约定（2026-12-08，§44）
+
+- **入口**：点「镇 山 古 剑」热点弹出小笺后，键盘输入 `#` + 密码 + `#`。**不要加任何提示、输入框或 toast**；游客完全看不出有入口，只能查看文章。
+- **密码绝不进仓库**：库里只存 `sha256(salt+密码)`，用 `execute` 单独植入 `owner_secret`；前端只发手输的明文（HTTPS），`sessionStorage` 只存 6h token，不存密码。
+- **写通道**：`owner_push_articles(token, rows)` 是 `SECURITY DEFINER` 函数，anon 始终只有 `articles` 的 SELECT；**不要再给 anon 开表写权限**（Publishable Key 公开，等于谁都能清空卷匣）。
+- 迁移 `cloudbase/migrations/20261208103551_owner_gate_articles.sql`；限流 15min 内连错 8 次锁 15min（全局计数，站主自己被锁就清空 `owner_attempt`）。
+- 入口版本 `?v=44a`；以后改文稿链路必须保留「剑菜单 arm/disarm + isOwner 门控 + RPC 代写」三层。
 - **启动看门狗**：线上 CDN 首屏约 1MB 模块链 + WebGL 可能超过 6s，已将超时改 15s，并加 `#loading.fail.done` 高特异性规则 + main.js 成功时 `remove('fail')`；以后改动加载层务必保留这三重保险。入口版本现为 `?v=42b`。
 
 ## 链式 PR 合并规则（2026-12-08 实测）
