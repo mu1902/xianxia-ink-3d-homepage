@@ -480,29 +480,29 @@ export function createSummit(paper, inkDeep, inkMid, basin) {
   TB.tube(V(p1), V(p2), 10.5 * TS, 8.0 * TS, 9);
 
   const tips = [];
-  /* §37「3 主分叉 → 5 主分叉，树冠张开 > 180°」。
-   * 旧版从 p2 只发一次 branch(depth4)：首层 n=3，三枝都围绕「向上」小幅
-   * 随机偏转（0.40~1.02 rad），整体收成一束锥形，张角远不到 180°。
-   * 现在显式发 5 条主枝，在 x-y 平面按扇形铺开：竖直为 0，左右各到 ±108°，
-   * 总跨度 216° > 180° —— 最外两枝 cos(±108°)<0 会略向下翻卷，读成
-   * 「撑开的华盖 / 覆顶的神木」而不是「一束朝天的枝条」。
-   * 每条主枝再走 branch(depth3) 细分（首层 3 叉、其后 2 叉），枝梢 tips
-   * 由 36 涨到约 60，花点 / 花团随之加密，冠才不会因摊宽而变秃。
-   * z 给一点前后错落，避免 5 条主枝共面像纸片。 */
-  const ARMS = 5;
-  const ARM_SPAN = Math.PI * 1.20;      // 216° > 180°
+  /* §45 用户：「神树从侧面看有点奇怪」。根因很具体：§37 把 5 条主枝全排在
+   * x-y 平面里（z 只有 (i-2)*0.10 的错落），正面看是撑开的华盖，绕到侧面
+   * 就是一柄竖立的折扇 —— 一片纸，还带着一串笔直的垂枝。
+   * 改法：主枝从「平面扇形」改成「绕 Y 轴的三维锥冠」——
+   *   · 方位角用黄金角递增（137.5°），8 条枝在任意水平角上都不重合成扇骨；
+   *   · 倾角 58°~96° 分层错开，外圈更斜也更长，仍保留「撑开的华盖」与下垂感；
+   *   · 起点沿主干错层（p2 往上 0~17TS），不再全从一点放射成星芒；
+   *   · 每条主枝照旧 branch(depth4)，children 自带随机三维偏转，冠才不是几根直棍。
+   * 正面冠幅由 az≈0°/180° 附近的枝保住，侧面厚度由 az≈±90° 的枝撑开 ——
+   * 两个方向读到的都是同一顶伞，而不是一顶伞和一张纸。 */
+  const ARMS = 8;
+  const GOLD = Math.PI * (3 - Math.sqrt(5));      // 137.5°
   for (let i = 0; i < ARMS; i++) {
-    const f = ARMS === 1 ? 0.5 : i / (ARMS - 1);
-    const a = (f - 0.5) * ARM_SPAN;     // -108° .. +108°
-    const zJ = (i - (ARMS - 1) / 2) * 0.10;
-    const dir = new THREE.Vector3(Math.sin(a), Math.cos(a), zJ)
-      .normalize().add(new THREE.Vector3(0, 0.10, 0)).normalize();
-    /* 第一版主枝 len≈78×TS、递归 depth=3：五条又长又直的枝从一点放射，
-       远看像「星芒爆炸」而非华盖。缩短主枝、把递归加深到 4，
-       让每条主枝末端再分出更密的枝梢团 —— 张角仍是 216°，但读成
-       「五臂托起的伞盖」，且 tips 从 ~60 涨到 ~120，花点才铺得满。 */
-    const len = (52 + 13 * Math.cos(a * 0.5)) * TS;
-    branch(TB, p2, dir, len, 6.6 * TS, 4, rng, tips);
+    const az   = i * GOLD + 0.42;                 // 水平方位
+    const deg  = 58 + 38 * ((i * 0.618) % 1);     // 58° ~ 96°（自竖直起算）
+    const tilt = deg * Math.PI / 180;
+    const dir = new THREE.Vector3(
+      Math.sin(tilt) * Math.cos(az),
+      Math.cos(tilt),
+      Math.sin(tilt) * Math.sin(az)).normalize();
+    const len = (44 + 0.26 * deg) * TS;
+    const from = p2.clone().add(new THREE.Vector3(0, -((i * 5) % 18) * TS, 0));
+    branch(TB, from, dir, len, 6.6 * TS, 4, rng, tips);
   }
 
   // 补枝：整体缩到 TS=0.62 之后枝量掉了近一半，远看略单薄（§19 遗留）。

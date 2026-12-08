@@ -90,6 +90,13 @@ create policy messages_anon_insert on public.messages
   for insert to anon
   with check (length(name) <= 16 and length(body) <= 200);
 
+-- ---- §45 站主删除留言 / 签到（函数不在这里建）----
+-- anon 依旧没有 messages / visits 的 DELETE 权限。站主解锁后，前端走
+-- POST /rpc/owner_delete_row {p_token, p_table, p_id}，由 SECURITY DEFINER
+-- 函数先验 6h token、再按白名单表名删单行；见迁移
+-- cloudbase/migrations/20261208112000_owner_delete_rows.sql。
+-- 前端 POST 用 Prefer: return=representation 取回自增 id，本地记录才删得掉。
+
 -- ---- 可选：放宽 articles 写权限（默认注释，明确知情后再启用）----
 -- 放开后任何人都能清空 / 覆写全部文稿，仅建议在私有环境或已接入认证时启用。
 -- grant insert, update, delete on public.articles to anon;

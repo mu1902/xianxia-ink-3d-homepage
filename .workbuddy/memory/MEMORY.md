@@ -58,3 +58,10 @@
 - 教训：合并 #1 后立刻删 `feat/cloudbase-deploy-prep`，导致 base 为它的 #2 被 GitHub 判成 `closed / merged=False`（内容其实已随 #3 进入 main，但 PR 列表看起来像丢了一次合并）。
 - 合并方法用 `merge_method=merge` 保留原始 SHA；链式 base 下不要 squash，否则后续 PR 的 merge-base 失真。
 - 本机 `git fetch` 可用（`git push` 仍不通），对齐远端直接 `git fetch origin main && git merge --ff-only origin/main`。
+
+## §45 增量约定（2026-12-08 第 6 轮）
+
+- **后续部署不必取回 Publishable Key**：线上 `/cloudbase.config.js` 已含注入的 Key，仓库里那份永远留空。用 `manageHosting(upload, files=[...])` 显式列出改动文件即可，**排除两个 config**，避免把留空配置覆盖上去。上传后 CDN 自动失效（无 query 也返回新版，`max-age=300`）。
+- **站主删除链路**：`owner_delete_row(p_token,p_table,p_id)` 只放行 `messages|visits`，anon 仍无 DELETE；POST 用 `return=representation` 取回自增 id 才能删云端那行。以后新增「删除」类功能照此模式：特权 RPC + token 校验 + 表白名单，绝不直接给 anon 开表写权限。
+- **确认态放 JS 不放 DOM**：云端异步响应会重绘案头，纯 DOM 的「确认」按钮会被换掉导致第二下点空；`delAsk` 状态 + `paintDelButtons()` 局部改字是本项目已验证的做法，且不要整块重绘（会清掉用户正在输入的正文）。
+- 入口版本现为 `?v=45a`（p0 / p1 一致）。认证动效在 `p1/src/authfx.js`：剑鸣三响 + 朱印「主」，音频上下文必须在点击剑菜单的手势里 `primeAudio()` 先建好。神树主枝已改三维锥冠（`p0/src/summit.js`），任何树形改动都要同时看正面与侧面截图。
