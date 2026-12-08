@@ -1,0 +1,48 @@
+# 行尾与文本属性统一（2026-12-08 §50）
+#
+# 规则：仓库内一律 LF，工作区也检出 LF。本文件优先级高于本机的
+# core.autocrlf=true，因此「工作区字节 == 仓库字节」——用 GitHub REST
+# API 直推文件（本机 git push 不通，见 docs §42/§49）时不会再产生伪 diff。
+#
+# 首次生效需配合一次 `git add --renormalize .`，把历史遗留的 CRLF blob
+# 归一化（当时绕过了 git 过滤器、按工作区字节直推所致）。
+
+* text=auto eol=lf
+
+# 明确按文本处理：未来新增同类型文件也自动生效
+*.js            text eol=lf
+*.mjs           text eol=lf
+*.cjs           text eol=lf
+*.html          text eol=lf
+*.css           text eol=lf
+*.json          text eol=lf
+*.md            text eol=lf
+*.sql           text eol=lf
+*.py            text eol=lf
+*.sh            text eol=lf
+*.txt           text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+
+# 二进制：禁止任何文本转换与差异比较
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.webp  binary
+*.gif   binary
+*.ico   binary
+*.bmp   binary
+*.avif  binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.pdf   binary
+*.zip   binary
+*.xmind binary
+*.mp4   binary
+*.webm  binary
+*.glb   binary
+*.gltf  binary
