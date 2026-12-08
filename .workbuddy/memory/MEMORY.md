@@ -65,3 +65,12 @@
 - **站主删除链路**：`owner_delete_row(p_token,p_table,p_id)` 只放行 `messages|visits`，anon 仍无 DELETE；POST 用 `return=representation` 取回自增 id 才能删云端那行。以后新增「删除」类功能照此模式：特权 RPC + token 校验 + 表白名单，绝不直接给 anon 开表写权限。
 - **确认态放 JS 不放 DOM**：云端异步响应会重绘案头，纯 DOM 的「确认」按钮会被换掉导致第二下点空；`delAsk` 状态 + `paintDelButtons()` 局部改字是本项目已验证的做法，且不要整块重绘（会清掉用户正在输入的正文）。
 - 入口版本现为 `?v=45a`（p0 / p1 一致）。认证动效在 `p1/src/authfx.js`：剑鸣三响 + 朱印「主」，音频上下文必须在点击剑菜单的手势里 `primeAudio()` 先建好。神树主枝已改三维锥冠（`p0/src/summit.js`），任何树形改动都要同时看正面与侧面截图。
+
+## §46 密码输入状态机（2026-12-08 第 7 轮，用户逐条确认）
+
+- **四条规格（不要再改语义）**：① 必须先点「镇 山 古 剑」弹出小笺才启用；② 可输入任意字符，第一个 `#` 起始、第二个 `#` 完成并校验；③ 密码无效可重试但**必须重新输入 `#`**；④ 关闭剑菜单（含换建筑 / 半途关）立刻停止监控且残串作废。
+- 状态：`IDLE(未挂监听) → ARMED(剑菜单开，前缀字符不记录) → COLLECTING(逐字符进 buf) → 提交即回 ARMED(清空 buf) → DISARM(卸监听+清 buf)`。`#` 是唯一分隔符、密码不能含 `#`；`##` 空串不发 RPC 不消耗限流；40 字符上限；COLLECTING 期间 Backspace 删末字符。
+- 边界加固：`openBuildMenu()` 非 sword 热点必须 `disarmOwnerEntry()`（防 `debug.menu()` 绕过 `closeBuildMenu` 残留监听）；`ownerCheck(p).catch(()=>{})`。
+- 回归 `tools/verify46.mjs`（`--online` 切线上，16 项）：打桩 `/rpc/owner_check`（`letmein` 解锁），本地注入假 `XIANXIA_CLOUDBASE` 让 `cloudConfig()` 非空，线上沿用真配置 → 零数据库写入。**本机 `page.keyboard.type` 每字符约 4~5 秒**，状态机用 `window.dispatchEvent(KeyboardEvent)` 合成事件驱动，末尾留一段真实键盘回归；`bringToFront()` 只需一次。
+- 入口版本现为 `?v=46a`（p0 / p1 一致）。线上部署只重传改动文件、排除 `/cloudbase.config.js`。
+- 本轮改动并入 PR #6 分支 `feat/owner-delete-authfx-tree`，**不新增链式 PR**（#5 base=main → #6 base=#5 head 的链不变）。

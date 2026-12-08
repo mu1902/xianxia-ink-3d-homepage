@@ -614,7 +614,11 @@ function openBuildMenu(h, x, y) {
   // 不显示输入框、不提示、不校验回显 —— 游客完全看不出这里有东西。
   // §45 顺手在这一次点击（用户手势）里把音频上下文建好，等校验回来再响，
   // 否则浏览器会以「非手势触发」为由把钟声掐掉。
+  // §46 防御：真实画布点击会先 closeBuildMenu()（已 disarm），但调试 / 未来若
+  // 有别的入口直接把剑菜单换成别的建筑菜单，这里也必须立刻卸掉监听、清空 buf，
+  // 保证「关闭神剑菜单就不再监控密码输入」在任何路径下都成立。
   if (h.id === 'sword') { armOwnerEntry(); primeAudio(); }
+  else disarmOwnerEntry();
 }
 
 bOverlook.addEventListener('click', () => {

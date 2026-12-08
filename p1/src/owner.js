@@ -7,6 +7,19 @@
  *   1) 在「镇 山 古 剑」的小菜单打开期间，后台监听按键：
  *      遇到第一个 # 开始收集，再遇 # 结束 -> 把这一串交给数据库函数
  *      owner_check 校验。全程没有输入框、没有提示、没有 toast。
+ *
+ * §46 输入状态机（用户逐条确认的四条规格，改动前先对照这里）：
+ *   IDLE        菜单未开 —— 监听根本没挂，敲任何字符都与门禁无关。
+ *   ARMED       已点开「镇 山 古 剑」小笺、等起始 # —— 任意字符照常输入页面，
+ *               不记录、不拦截；只有第一个 # 才切到 COLLECTING（该 # 被吞掉，不回显）。
+ *   COLLECTING  逐字符收进 buf（可退格改），第二个 # 立即提交校验并回到 ARMED。
+ *   SUBMITTED   校验结果不改变状态：失败也一律静默、buf 清空，
+ *               **必须重新输入一个 # 才能再试**，不会连着吃后面的字符。
+ *   DISARM      关闭剑菜单（ESC / 点空白 / 进屋 / 换成别的建筑）→ 卸监听 + 清空 buf，
+ *               半途没收完的残串一并作废，回 IDLE。
+ *   # 是唯一分隔符，密码本身不能含 #；中途误按 # 会提前提交而失败，
+ *   按「失败后重新输入 #」的规矩再来一遍即可。
+ *
  *   2) 库里只存 sha256(salt + 密码)，校验在 PostgreSQL 里做，
  *      F12 翻源码也拿不到密码或哈希。
  *   3) 通过后返回一个 6 小时 token，只放 sessionStorage（不存密码）；
@@ -86,26 +99,36 @@ export async function ownerCheck(pass) {
   return { ok: false, locked: !!(r && r.locked) };
 }
 
-/* ---------- 按键采集：只在剑菜单打开期间生效 ---------- */
+/* ---------- 按键采集：只在剑菜单打开期间生效（§46 状态机见文件头） ---------- */
 function onKey(e) {
   if (!armed) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (e.key === '#') {
     if (!collecting) {
+      // ARMED -> COLLECTING：起始符之前的任何字符都没被记录，这里从空串起算
       collecting = true;
       buf = '';
     } else {
+      // COLLECTING -> ARMED：提交后立刻清空，失败重试必须重新按一个 #
       collecting = false;
       const p = buf;
       buf = '';
-      ownerCheck(p);
+      ownerCheck(p).catch(() => {});   // fire-and-forget，失败完全静默
     }
+    e.preventDefault();                 // 两个 # 都不回显到页面
+    return;
+  }
+
+  if (!collecting) return;              // ARMED：任意字符照常输入，不记录、不拦截
+
+  // §46：打错一个字可以退格改，不必整串重来；其余控制键不进 buf，也不拦截
+  if (e.key === 'Backspace') {
+    buf = buf.slice(0, -1);
     e.preventDefault();
     return;
   }
 
-  if (!collecting) return;
   if (e.key && e.key.length === 1) {
     buf += e.key;
     if (buf.length > MAX_LEN) { collecting = false; buf = ''; }
