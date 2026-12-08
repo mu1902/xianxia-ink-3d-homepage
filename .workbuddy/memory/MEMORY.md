@@ -96,5 +96,13 @@
 - **PR #5、#6 均已 merged**，main HEAD = `7f682d7`。远端只剩 `main`（`feat/owner-gate-articles`、`feat/owner-delete-authfx-tree` 已删），零开放 PR。本地 main 与 origin 零差异，残留在本地的同名分支已 `-D` 清掉。
 - **GitHub 通道变了**：旧代理 `127.0.0.1:10266` 已关闭（`ConnectionRefused`），但 `api.github.com` **可直连**（200）。写 REST 脚本时用 `ProxyHandler({})` 空代理，别硬编码 10266；开跑前先 `curl -m 12 https://api.github.com/rate_limit` 探一次。本机监听的是 7897，未使用。
 - **合并顺序铁律（再次验证）**：`merge 底层 PR` → `PATCH 上层 PR base=main` → `merge 上层 PR` → **最后**才删 head 分支。先删 base 会让上层 PR 被判 `closed/merged=False`；`merge_method=merge` 保原始 SHA，链式 base 下不要 squash。
-- **仓库没有 `.gitattributes`**：REST 通道逐文件对齐行尾的副产物是 `.gitignore` / `docs/cloudbase.sql` / `p1/src/cloud.js` 在仓库里为 CRLF（本地旧提交是 LF），`--ignore-cr-at-eol` diff 为空。要根治需加 `.gitattributes`（`text=auto`），会产生一次全量归一化 diff，**未做，改动前先与用户确认**。
+- **行尾已由 `.gitattributes` 根治（§50）**：`* text=auto eol=lf` + 分类型显式声明 + 图片/字体/压缩包/3D 一律 `binary`。仓库与工作区**都是 LF**（65 个 `i/lf w/lf`、27 个 PNG `i/-text`），本地字节恒等于仓库字节，REST 直推不再产生伪 diff。此文件优先级高于本机 `core.autocrlf=true`。
 - **线上模块路径别记错**：three 的文件名是 `vendor/three.module.js`（**不是** `.min.js`）；p1 在站点根、p0 在 `/p0/`，所以 `/src/summit.js` 404 正常，神树在 `/p0/src/summit.js`。当前线上 `v=48a` + `ARMS = 12` + `CL_N = 1280` 已核对。
+
+## §50 行尾归一化操作经验（2026-12-08 第 11 轮）
+
+- **为什么必须 `eol=lf` 而不是只 `text=auto`**：本机 `git push` 不通，提交全走 REST 直推**工作区字节**。只有工作区也是 LF，本地字节才恒等于仓库字节。只用 `text=auto` 时 Windows 工作区仍被检出 CRLF，下次直推又踩坑。
+- **`eol=lf` 不会改写已存在的工作区文件**：`git restore .` / `git checkout-index -a -f` 对「过滤后相同」的文件直接跳过（实测 main.js 工作区 61711B/crlf=1460 vs 索引 60251B/crlf=0）。要「先删再 `git checkout-index -a -f`」才会按属性重写。批量做法：`git ls-files -z` + `git check-attr text` 筛文本文件 → 逐个 `rm -f` → `git checkout-index -a -f`。
+- **批量重建后 `git status` 会误报一批 `M`**（porcelain v2 里 HEAD blob == index blob、`git diff` 为空、`update-index --refresh` 报 needs update），再跑一次 `git add -A` 刷新 stat 缓存即干净。
+- **`xargs` 在 Windows 报 `environment is too large for exec`**，改用 `while IFS= read -r -d '' f; do rm -f -- "$f"; done < list`。
+- 归一化触及 `p1/index.html` / `p1/src/main.js`，必须补跑 `verify48`（9/9）与 `verify46`（16/16）确认无副作用；本轮均通过。PR #8 合并为 `adab7b6`。
