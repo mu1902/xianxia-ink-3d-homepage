@@ -20,8 +20,9 @@
  */
 
 import {
-  cloudConfig, cloudGet, cloudPost, cloudDelete, quiet, emitData,
+  cloudConfig, cloudGet, cloudRpc, quiet, emitData,
 } from './cloud.js';
+import { ownerToken } from './owner.js';
 
 const K_ARTICLES = 'xianxia.articles';
 
@@ -174,13 +175,15 @@ export function searchArticles(q) {
     a.title.includes(s) || a.date.includes(s) || a.body.join('').includes(s));
 }
 
-/* ---------- §29 云端同步（Supabase articles 表） ----------
+/* ---------- §29 / §44 云端同步（CloudBase articles 表） ----------
  * 对外 API 全部保持同步返回（interior.js / main.js 依赖这一点），
  * 云端只做两件事：
- *   · 启动拉取：云端有数据 → 覆盖本地 + 通知重绘；云端空表 → 把本地种子
- *     作为初始数据上传（bootstrap），不覆盖本地，避免首次进站卷匣变空。
- *   · 写后推送：任一增删改把「整表」按 ord 顺序 upsert 回云端（先清空再写），
- *     保证顺序一致；失败静默，本地仍是完整可用的。
+ *   · 启动拉取：云端有数据 → 覆盖本地 + 通知重绘（游客也能读到站主的文稿）。
+ *   · 写后推送：只有拿到站主 token 才推，且走 owner_push_articles 特权函数。
+ *
+ * §44 变更：以前是「DELETE 全表 + 整表 POST」，anon 没有写权限，必然 401 并静默
+ * 失败 —— 也就是「编辑只在本机」。现在改为：未解锁 = 不推（游客本来就没有编辑
+ * 入口）；已解锁 = 调库内 SECURITY DEFINER 函数代写，anon 的表权限仍然只有 SELECT。
  * 多设备同时编辑以「最后一次写入」为准 —— 个人主页的最终一致性取舍。 */
 
 function toRow(a, i) {
@@ -193,10 +196,15 @@ function toRow(a, i) {
 let pushSeq = Promise.resolve();
 function pushAll(list) {
   if (!cloudConfig()) return;
-  // 串行化：连续快速增改删不会让 DELETE / POST 交错成脏数据
+  const tok = ownerToken();
+  if (!tok) return;                    // 未解锁：只写本机，不发请求
+  // 串行化：连续快速增改删不会让两次整表替换交错成脏数据
   pushSeq = pushSeq.then(async () => {
-    await cloudDelete('articles', 'ord=gte.0');
-    await cloudPost('articles', list.map(toRow));
+    const r = await cloudRpc('owner_push_articles', {
+      p_token: tok,
+      p_rows: list.map(toRow),
+    });
+    if (!r || !r.ok) throw new Error('push rejected');
   }).catch(() => {});
   quiet(pushSeq);
 }
@@ -216,10 +224,9 @@ export async function syncArticles() {
       emitData('articles', { source: 'cloud' });
       return { source: 'cloud', changed: true, count: list.length };
     }
-    // 空表 = 尚未初始化：把本地种子上传，不动本地（首次访问不吞示例文稿）
-    const local = loadArticles();
-    await cloudPost('articles', local.map(toRow));
-    return { source: 'cloud', changed: false, bootstrapped: local.length };
+    // 空表 = 尚未初始化。只有站主能初始化（游客没有写权限，硬推只会 401）
+    if (ownerToken()) pushAll(loadArticles());
+    return { source: 'cloud', changed: false };
   } catch {
     return { source: 'local', failed: true, changed: false };
   }

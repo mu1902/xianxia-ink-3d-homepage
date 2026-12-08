@@ -16,6 +16,7 @@ import {
   escapeHtml, fmtTime, systemHour,
 } from './features.js';
 import { dataMode } from './cloud.js';
+import { isOwner, armOwnerEntry, disarmOwnerEntry, ownerCheck, ownerClear } from './owner.js';
 
 /* 关闭色彩管理：与 p0 一致，墨色按 sRGB 原值混合 */
 THREE.ColorManagement.enabled = false;
@@ -573,6 +574,7 @@ let menuHot = null;
 function closeBuildMenu() {
   menuHot = null;
   bMenu.classList.remove('on');
+  disarmOwnerEntry();          // §44 菜单一关就不再吃按键
 }
 
 function openBuildMenu(h, x, y) {
@@ -597,6 +599,10 @@ function openBuildMenu(h, x, y) {
   if (ly + bh > innerHeight - 10) ly = y - bh - 12;
   bMenu.style.left = Math.max(8, lx) + 'px';
   bMenu.style.top  = Math.max(8, ly) + 'px';
+
+  // §44 门禁：只有在「镇 山 古 剑」这张笺上，后台才开始吃 #...# 之间的按键。
+  // 不显示输入框、不提示、不校验回显 —— 游客完全看不出这里有东西。
+  if (h.id === 'sword') armOwnerEntry();
 }
 
 bOverlook.addEventListener('click', () => {
@@ -736,11 +742,11 @@ function renderDesk() {
       <span id="cAPage">${a ? interior.articleIndex + 1 : 0} / ${interior.articleCount}</span>
       <button id="cANext" type="button">展 后 卷 ›</button>
     </div>
-    <div class="artbar">
+    ${isOwner() ? `<div class="artbar">
       <button id="cANew" type="button">新 卷</button>
       <button id="cAEdit" type="button" ${a ? '' : 'disabled'}>修 卷</button>
       <button id="cADel" type="button" ${a ? '' : 'disabled'}>${artDeleteAsk ? '确 认 删 卷' : '删 卷'}</button>
-    </div>
+    </div>` : ''}
     <input id="cAQuery" type="text" maxlength="20" placeholder="搜 卷 名 / 正 文" value="${escapeHtml(artQuery)}">
     <div class="list" id="cAList">${artListHtml(searchArticles(artQuery))}</div>
     <div class="tip">拖 动 卷 面 · 左 右 展 读 全 卷。此 处 只 管 文 稿；题 名 去 洞 府，留 言 去 听 涛 亭。</div>`;
@@ -763,6 +769,8 @@ function renderArtList() {
 }
 
 function renderArtForm() {
+  // §44 双重保险：没有站主 token 就退回读卷态，表单根本不会出现
+  if (!isOwner()) { artMode = 'view'; artDraft = null; renderDesk(); return; }
   const d = artDraft || { title: '', date: '', seal: '文', body: '' };
   const editing = artMode === 'edit';
   cHead.textContent = editing ? '修 卷 · 稿' : '新 卷 · 稿';
@@ -781,6 +789,7 @@ function renderArtForm() {
 }
 
 function saveArt() {
+  if (!isOwner()) return;
   const title = (document.getElementById('cATitle')?.value || '').trim();
   const date  = (document.getElementById('cADate')?.value || '').trim();
   const seal  = (document.getElementById('cASeal')?.value || '').trim() || '文';
@@ -814,6 +823,7 @@ function saveArt() {
 }
 
 function deleteArt() {
+  if (!isOwner()) return;
   const a = interior.article;
   if (!a) return;
   if (!artDeleteAsk) { artDeleteAsk = true; renderDesk(); return; }
@@ -1262,6 +1272,11 @@ syncArticles().then(r => { if (r?.changed) applyCloudData('articles'); }).catch(
 syncVisits().then(r => { if (r?.changed) applyCloudData('visits'); }).catch(() => {});
 window.addEventListener('xianxia:data', e => applyCloudData(e.detail?.kind));
 
+// §44 门禁解锁 / 失效时重绘案头：唯一的变化就是「新卷 / 修卷 / 删卷」出现或消失
+window.addEventListener('xianxia:owner', () => {
+  if (interior.active && cKind === 'articles') renderDesk();
+});
+
 tick();
 // §43：主模块已就绪 —— 即使看门狗曾因 CDN 慢而误报 fail，也要把遮罩退干净
 setTimeout(() => {
@@ -1278,6 +1293,8 @@ window.__P1 = {
     // 文稿卷匣的数据层（无头验证 / 批量导入用）
     articles: { loadArticles, addArticle, updateArticle, deleteArticle, searchArticles, syncArticles },
   },
+  // §44 站主门禁（无头验证用；真实入口是「镇 山 古 剑」菜单上的 #...# 按键）
+  owner: { isOwner, ownerCheck, ownerClear, armOwnerEntry, disarmOwnerEntry },
   toggleSummit, openPanel, pickHotspot, applyState,
   openBuildMenu, closeBuildMenu, focusBuilding, restoreView,
   get menuHot() { return menuHot; },

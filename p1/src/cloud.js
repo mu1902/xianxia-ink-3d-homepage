@@ -121,6 +121,22 @@ export function cloudDelete(table, query) {
   });
 }
 
+/**
+ * 调 PostgREST 函数（RPC）：POST {base}/rpc/{fn}，body 即函数入参。
+ * §44 站主门禁用它：owner_check / owner_push_articles 都在库内执行，
+ * anon 只被授予 EXECUTE，没有任何表写权限。
+ * 失败返回 null（不抛错），调用方按 null 判断即可。
+ */
+export function cloudRpc(fn, args = {}) {
+  const c = cloudConfig();
+  if (!c || !fn) return Promise.resolve(null);
+  return request(c, `rpc/${fn}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(args || {}),
+  }).catch(() => null);
+}
+
 /** fire-and-forget：云请求失败不影响本地功能 */
 export function quiet(p) {
   Promise.resolve(p).catch(() => {});

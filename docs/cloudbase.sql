@@ -18,13 +18,15 @@
 --    · 三表均不允许 anon UPDATE / DELETE（RLS 启用后无 policy 即默认拒绝）
 --    · articles 不开放匿名写 —— 文稿由主人在控制台 / 服务端维护
 --
--- ⚠️ 对现有代码的影响：p1/src/articles.js 的 pushAll() 会先
---    DELETE ord>=0 再整表 POST。默认策略下这一步被 RLS 拒绝并静默失败
---    （前端 fire-and-forget），即「文稿编辑照常可用，但只在本机、不跨设备」；
---    syncArticles() 的 cloudGet 仍是通的，云端已有文稿会正常拉回展示。
---    若要文稿也跨设备，二选一：
---      (a) 接入 CloudBase 身份认证，前端带 authenticated token 写 articles（推荐，§43 待办）；
---      (b) 明确知情后启用文件末尾「可选：放宽」那段（不推荐，任何人可清你的卷匣）。
+-- ⚠️ 对现有代码的影响（§44 已解决，保留说明以便理解来龙去脉）：
+--    早期 p1/src/articles.js 的 pushAll() 会先 DELETE ord>=0 再整表 POST。
+--    默认策略下这一步被 RLS 拒绝并静默失败，即「文稿编辑照常可用，但只在本机」。
+--    §44 改为：站主在「镇 山 古 剑」菜单上输入门禁密码 -> 数据库函数
+--    owner_check 校验并发 6 小时 token -> owner_push_articles(token, rows)
+--    以 SECURITY DEFINER 代写 articles。anon 仍只有 SELECT，游客只读。
+--    见迁移 cloudbase/migrations/20261208103551_owner_gate_articles.sql。
+--    密码哈希不写在本文件，也不写进仓库（部署时单独植入 owner_secret）。
+--    文件末尾的「可选：放宽」段落仍然不推荐启用。
 
 -- 1) 文稿卷匣：body 是段落数组，ord 保证跨设备顺序一致
 create table if not exists public.articles (
