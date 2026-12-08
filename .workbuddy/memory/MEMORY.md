@@ -90,3 +90,11 @@
 - **花团与枝架必须一起看**：`clusters` 用实测 `crown/maxR/maxDy` 定位，枝架变它自动跟着变。本轮把花团径向 `0.80→1.05`、z 压缩 `0.72→0.95`、`CL_N 960→1280`，才从「竖长小球」变成贴枝的近正球（ball 0.96）；只改枝架不改花团，仍会看到「球浮在枝外」。
 - `crownR` 上涨只影响 `seasonfx.uSpread`；`aura` / `sigil` 走固定 `fxR = R·1.02`，神光 / 星芒 / 法阵尺寸不随树形漂移。
 - 入口版本现为 `?v=48a`（p0 / p1 一致）。线上部署只重传改动文件、排除 `/cloudbase.config.js`。
+
+## §49 分支与通道现状（2026-12-08 第 10 轮，PR #5/#6 已合并）
+
+- **PR #5、#6 均已 merged**，main HEAD = `7f682d7`。远端只剩 `main`（`feat/owner-gate-articles`、`feat/owner-delete-authfx-tree` 已删），零开放 PR。本地 main 与 origin 零差异，残留在本地的同名分支已 `-D` 清掉。
+- **GitHub 通道变了**：旧代理 `127.0.0.1:10266` 已关闭（`ConnectionRefused`），但 `api.github.com` **可直连**（200）。写 REST 脚本时用 `ProxyHandler({})` 空代理，别硬编码 10266；开跑前先 `curl -m 12 https://api.github.com/rate_limit` 探一次。本机监听的是 7897，未使用。
+- **合并顺序铁律（再次验证）**：`merge 底层 PR` → `PATCH 上层 PR base=main` → `merge 上层 PR` → **最后**才删 head 分支。先删 base 会让上层 PR 被判 `closed/merged=False`；`merge_method=merge` 保原始 SHA，链式 base 下不要 squash。
+- **仓库没有 `.gitattributes`**：REST 通道逐文件对齐行尾的副产物是 `.gitignore` / `docs/cloudbase.sql` / `p1/src/cloud.js` 在仓库里为 CRLF（本地旧提交是 LF），`--ignore-cr-at-eol` diff 为空。要根治需加 `.gitattributes`（`text=auto`），会产生一次全量归一化 diff，**未做，改动前先与用户确认**。
+- **线上模块路径别记错**：three 的文件名是 `vendor/three.module.js`（**不是** `.min.js`）；p1 在站点根、p0 在 `/p0/`，所以 `/src/summit.js` 404 正常，神树在 `/p0/src/summit.js`。当前线上 `v=48a` + `ARMS = 12` + `CL_N = 1280` 已核对。
