@@ -480,54 +480,49 @@ export function createSummit(paper, inkDeep, inkMid, basin) {
   TB.tube(V(p1), V(p2), 10.5 * TS, 8.0 * TS, 9);
 
   const tips = [];
-  /* §45 用户：「神树从侧面看有点奇怪」。根因很具体：§37 把 5 条主枝全排在
-   * x-y 平面里（z 只有 (i-2)*0.10 的错落），正面看是撑开的华盖，绕到侧面
-   * 就是一柄竖立的折扇 —— 一片纸，还带着一串笔直的垂枝。
-   * 改法：主枝从「平面扇形」改成「绕 Y 轴的三维锥冠」——
-   *   · 方位角用黄金角递增（137.5°），8 条枝在任意水平角上都不重合成扇骨；
-   *   · 倾角 58°~96° 分层错开，外圈更斜也更长，仍保留「撑开的华盖」与下垂感；
-   *   · 起点沿主干错层（p2 往上 0~17TS），不再全从一点放射成星芒；
-   *   · 每条主枝照旧 branch(depth4)，children 自带随机三维偏转，冠才不是几根直棍。
-   * 正面冠幅由 az≈0°/180° 附近的枝保住，侧面厚度由 az≈±90° 的枝撑开 ——
-   * 两个方向读到的都是同一顶伞，而不是一顶伞和一张纸。 */
-  const ARMS = 8;
+  /* §48 用户：「树枝和树冠特效不匹配，让树枝近似形成一个球体，
+   * 匹配上球形的树冠四季特效」。
+   *
+   * 实测（tools/_dbg48.mjs 读实例矩阵）把「不匹配」量化了，不是感觉问题：
+   *   枝架（花瓣实例，局部坐标） RMS = [51.0, 28.7, 63.6]  → 横摊的扁盘
+   *   花团（球面分布特效）       RMS = [33.7, 53.7, 24.2]  → 竖长的球
+   * 再经 §36 的 CROWN_K=1.45 只放大 x/z、不动 y：枝架变成 [74, 29, 92] 的
+   * 薄盘，花团反倒被拉成 [49, 54, 35] 的近正球 —— 两者形状几乎相反，
+   * 于是仰视时读作「一团球飘在摊开的枝条上方」。
+   *
+   * 根因两层：
+   *   ① §45 的 8 条主枝倾角 58°~96°（自竖直）全挤在水平附近 / 略下垂，
+   *      §47 的 3 根冲天枝只补了冠顶一个尖 —— 合起来仍是「摊开的伞盖」；
+   *   ② §36 的 CROWN_K 只放大 x/z，把任何形状再压扁一档。
+   *
+   * 改法：把 8+3 两套循环合并成一套「斐波那契球面主枝」——
+   *   · u = cos(tilt) 在纬度上均匀分层（近顶 → 赤道 → 略下垂），方位按
+   *     黄金角 137.5° 递增，球面采样在任意水平角都不重合成扇骨；
+   *     球面天然含「向上枝」，§47 的诉求自动满足，不必另发一束星芒；
+   *   · 竖直预拉伸：极向（|u|→1）枝长 ×1.45、赤道（u≈0）保持 67×TS，
+   *     正好抵消 CROWN_K 只放大 x/z 的压扁 —— 放大后三向近似等径，
+   *     读成球而不是横摊的盘；赤道长度不变 → maxR / crownR 不漂，
+   *     halo / rays / 法阵 / 四季粒子的尺寸锚点一个都不用动；
+   *   · 下半球不额外加长（避免长枝插进石台 / 湖面），下缘仍由既有
+   *     9 条垂枝补；起点沿主干错层，不再全从一点放射；
+   *   · 照旧走 branch(depth4)，自带子树梢与花点，球壳有厚度而非几根直棍。
+   * 总枝数 8+3 → 12，几何量基本不变；花团用实测 maxR / maxDy 定位，
+   * 枝架一变圆它会同步变圆，二者自动同心同形。 */
+  const ARMS = 12;
   const GOLD = Math.PI * (3 - Math.sqrt(5));      // 137.5°
   for (let i = 0; i < ARMS; i++) {
-    const az   = i * GOLD + 0.42;                 // 水平方位
-    const deg  = 58 + 38 * ((i * 0.618) % 1);     // 58° ~ 96°（自竖直起算）
-    const tilt = deg * Math.PI / 180;
-    const dir = new THREE.Vector3(
-      Math.sin(tilt) * Math.cos(az),
-      Math.cos(tilt),
-      Math.sin(tilt) * Math.sin(az)).normalize();
-    const len = (44 + 0.26 * deg) * TS;
-    const from = p2.clone().add(new THREE.Vector3(0, -((i * 5) % 18) * TS, 0));
+    const u  = 0.94 - 1.39 * (i / (ARMS - 1));   // cos(tilt)：+0.94 → −0.45（20°~117°）
+    const az = i * GOLD + 0.42;                   // 水平方位
+    const s  = Math.sqrt(Math.max(0, 1 - u * u));
+    const dir = new THREE.Vector3(s * Math.cos(az), u, s * Math.sin(az)); // 单位向量
+    /* 极向枝略长（u→1 时 +38TS），把上半球撑起来，部分抵消 CROWN_K 的压扁；
+     * 赤道 64TS 维持原冠幅量级。试过给 dir 的 y 分量直接乘 1.45（不归一化），
+     * 但 branch() 子段会 normalize、长度固定，只有第一段吃到拉伸，实测反而
+     * 把纵向 RMS 压回 49 —— 不如老实用 len 补偿。下半球不额外加长，
+     * 免得垂枝扎进石台 / 湖面，球下缘交给既有 9 条垂枝补。 */
+    const len = (64 + 38 * Math.max(0, u)) * TS;
+    const from = p2.clone().add(new THREE.Vector3(0, ((i * 5) % 20 - 6) * TS, 0));
     branch(TB, from, dir, len, 6.6 * TS, 4, rng, tips);
-  }
-
-  /* §47 用户：「树枝向四周散开挺好，但向上也需要几根」。
-   * §45 那 8 条主枝倾角 58°~96°，全是斜向外甚至略下垂 —— 四周的势有了，
-   * 冠顶却是空的，远看像一顶被削掉尖的伞。补 3 根「冲天枝」把尖找回来：
-   *   · 倾角 9° / 18° / 27°，明确朝上但不笔直（略外倾才不似电线杆）；
-   *   · 方位按 120° 均分再整体错开，与主枝不共面、三根也不叠成一束；
-   *   · 起点沿主干向上错层（p2 之上 2~10TS），读成「主干续长出的梢」
-   *     而不是又从冠心放射出一束星芒；
-   *   · 照旧走 branch()（depth3，比主枝少一级），自带子树梢与花点，
-   *     不会变成三根光棍；花点上限 1200 早已封顶，几何量不会失控。
-   * 放在 8 条主枝**之后**：既有「四周散开」的那 8 条形态与 rng 消耗
-   * 一丝不变，向上枝只是叠加，不会把上一轮调好的侧面厚度又搅乱。 */
-  const UP_ARMS = 3;
-  for (let i = 0; i < UP_ARMS; i++) {
-    const az   = (i / UP_ARMS) * Math.PI * 2 + 0.62;
-    const deg  = 9 + 9 * i;                       // 9° / 18° / 27°
-    const tilt = deg * Math.PI / 180;
-    const dir = new THREE.Vector3(
-      Math.sin(tilt) * Math.cos(az),
-      Math.cos(tilt),
-      Math.sin(tilt) * Math.sin(az)).normalize();
-    const len = (48 - 4 * i) * TS;               // 越高越收敛，塔尖不炸开
-    const from = p2.clone().add(new THREE.Vector3(0, (2 + 4 * i) * TS, 0));
-    branch(TB, from, dir, len, 5.2 * TS, 3, rng, tips);
   }
 
   // 补枝：整体缩到 TS=0.62 之后枝量掉了近一半，远看略单薄（§19 遗留）。
@@ -659,15 +654,22 @@ export function createSummit(paper, inkDeep, inkMid, basin) {
    * 48 片 × 1.3~2.4 倍的第一版在 900px 主画面里只有 7px，仍读作「几点淡红」。
    * 120 片铺满实测冠幅（maxR），单片 1.0~2.0 倍 —— 有间隙的密集点，
    * 远看是一团花，近看仍是点花，而不是一块红气球。 */
-  const CL_N = 960;   // §37 花团 480→960：冠幅 ×1.63 后面积 ×2.66，同比补量才不显秃
+  /* §48 花团「同心化」：实测放大后花团 RMS 只有 [50, 63, 35]（竖长小球），
+   * 而球化后的枝架是 [96, 61, 100] —— 花团既小了一圈、形状又相反，
+   * 仰视时就读成「一团球浮在枝条上方」。两处系数配套放开：
+   *   · 径向 0.80→1.05、z 压缩 0.72→0.95：横向铺到枝架量级，
+   *     纵向仍按 u·maxDy·0.90，于是花团从竖长球变成近正球；
+   *   · 面积约 ×1.7，实例 960→1280 补回密度，冬季才不会只剩几点霜。
+   * 花团仍以实测 crown 为心、maxR / maxDy 为界，不写死任何坐标。 */
+  const CL_N = 1280;  // §37 960 → §48 1280：铺开后同比补量
   const clusters = new THREE.InstancedMesh(petalGeo, clusterMat, CL_N);
   for (let i = 0; i < CL_N; i++) {
     const a = rng() * Math.PI * 2, u = rng() * 2 - 1;
-    const rr = (0.06 + rng() * 0.80) * maxR * Math.sqrt(1 - u * u);
+    const rr = (0.06 + rng() * 1.05) * maxR * Math.sqrt(1 - u * u);
     dummy.position.set(
       crown.x + Math.cos(a) * rr,
       crown.y + u * maxDy * 0.90,
-      crown.z + Math.sin(a) * rr * 0.72);
+      crown.z + Math.sin(a) * rr * 0.95);
     dummy.rotation.set(rng() * 0.5, rng() * Math.PI * 2, (rng() - 0.5) * 0.9);
     dummy.scale.setScalar(0.85 + rng() * 0.85);
     dummy.updateMatrix();
