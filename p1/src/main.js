@@ -1263,7 +1263,11 @@ syncVisits().then(r => { if (r?.changed) applyCloudData('visits'); }).catch(() =
 window.addEventListener('xianxia:data', e => applyCloudData(e.detail?.kind));
 
 tick();
-setTimeout(() => document.getElementById('loading').classList.add('done'), 260);
+// §43：主模块已就绪 —— 即使看门狗曾因 CDN 慢而误报 fail，也要把遮罩退干净
+setTimeout(() => {
+  const L = document.getElementById('loading');
+  if (L) { L.classList.remove('fail'); L.classList.add('done'); }
+}, 260);
 
 /* 调试出口：供自动化读取阶段 / 定点截帧 */
 window.__P1 = {

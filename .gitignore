@@ -16,3 +16,6 @@ desktop.ini
 *.tmp
 *.log
 __pycache__/
+
+# ---- CloudBase 部署暂存目录（内含注入的 Publishable Key，不入库）----
+_deploy_stage/
