@@ -43,3 +43,10 @@
 - **数据库**：DDL 必须走 `managePgDatabase(applyMigration)`（会落盘 `cloudbase/migrations/<version>_<name>.sql` 并入库），GRANT/RLS 走 `execute`。已建三表 + 5 条 policy（`cloudbase/migrations/20261208093425_init_xianxia_tables.sql`）。
 - **已知限制**：① 体验版 `addSecurityDomain` 被拒（默认静态域名已在白名单，线上 OK，本地 8124 不能直连云端）；② `articles` 匿名写被 RLS 拒（401），文稿编辑只在本机、留言/签到跨设备正常，要文稿同步需接身份认证（§44 待办）；③ 默认域名仅建议测试，绑自有域名要升级个人版 + ICP 备案。
 - **启动看门狗**：线上 CDN 首屏约 1MB 模块链 + WebGL 可能超过 6s，已将超时改 15s，并加 `#loading.fail.done` 高特异性规则 + main.js 成功时 `remove('fail')`；以后改动加载层务必保留这三重保险。入口版本现为 `?v=42b`。
+
+## 链式 PR 合并规则（2026-12-08 实测）
+
+- 本项目多次出现「一个 PR 的 base 是另一个 PR 的分支」的链式结构。合并顺序必须从最底层开始，且**合并 #N 后先 `PATCH /pulls/{N+1} {base:"main"}`，再删 #N 分支**。
+- 教训：合并 #1 后立刻删 `feat/cloudbase-deploy-prep`，导致 base 为它的 #2 被 GitHub 判成 `closed / merged=False`（内容其实已随 #3 进入 main，但 PR 列表看起来像丢了一次合并）。
+- 合并方法用 `merge_method=merge` 保留原始 SHA；链式 base 下不要 squash，否则后续 PR 的 merge-base 失真。
+- 本机 `git fetch` 可用（`git push` 仍不通），对齐远端直接 `git fetch origin main && git merge --ff-only origin/main`。
