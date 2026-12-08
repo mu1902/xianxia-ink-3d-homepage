@@ -63,10 +63,16 @@ await page.screenshot({ path: OUT + '_v45_tree_back.png' });
 await page.evaluate(() => {
   window.dispatchEvent(new CustomEvent('xianxia:owner', { detail: { owner: true } }));
 });
-await new Promise(r => setTimeout(r, 780));   // 朱印压下的瞬间
+await new Promise(r => setTimeout(r, 780));   // §47 音波荡开的瞬间
 const fxOn = await page.evaluate(() => {
   const r = document.getElementById('authfx');
-  return { has: !!r, on: r?.classList.contains('on'), seal: !!r?.querySelector('.fx-seal') };
+  const w = r?.querySelector('.fx-word');
+  return {
+    has: !!r, on: r?.classList.contains('on'),
+    waves: r?.querySelectorAll('.fx-waves i').length || 0,
+    noSeal: !r?.querySelector('.fx-seal'),
+    word: (w?.textContent || '').replace(/\s/g, ''),
+  };
 });
 await page.screenshot({ path: OUT + '_v45_authfx.png' });
 await new Promise(r => setTimeout(r, 1500));

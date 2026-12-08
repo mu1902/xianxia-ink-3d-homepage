@@ -505,6 +505,31 @@ export function createSummit(paper, inkDeep, inkMid, basin) {
     branch(TB, from, dir, len, 6.6 * TS, 4, rng, tips);
   }
 
+  /* §47 用户：「树枝向四周散开挺好，但向上也需要几根」。
+   * §45 那 8 条主枝倾角 58°~96°，全是斜向外甚至略下垂 —— 四周的势有了，
+   * 冠顶却是空的，远看像一顶被削掉尖的伞。补 3 根「冲天枝」把尖找回来：
+   *   · 倾角 9° / 18° / 27°，明确朝上但不笔直（略外倾才不似电线杆）；
+   *   · 方位按 120° 均分再整体错开，与主枝不共面、三根也不叠成一束；
+   *   · 起点沿主干向上错层（p2 之上 2~10TS），读成「主干续长出的梢」
+   *     而不是又从冠心放射出一束星芒；
+   *   · 照旧走 branch()（depth3，比主枝少一级），自带子树梢与花点，
+   *     不会变成三根光棍；花点上限 1200 早已封顶，几何量不会失控。
+   * 放在 8 条主枝**之后**：既有「四周散开」的那 8 条形态与 rng 消耗
+   * 一丝不变，向上枝只是叠加，不会把上一轮调好的侧面厚度又搅乱。 */
+  const UP_ARMS = 3;
+  for (let i = 0; i < UP_ARMS; i++) {
+    const az   = (i / UP_ARMS) * Math.PI * 2 + 0.62;
+    const deg  = 9 + 9 * i;                       // 9° / 18° / 27°
+    const tilt = deg * Math.PI / 180;
+    const dir = new THREE.Vector3(
+      Math.sin(tilt) * Math.cos(az),
+      Math.cos(tilt),
+      Math.sin(tilt) * Math.sin(az)).normalize();
+    const len = (48 - 4 * i) * TS;               // 越高越收敛，塔尖不炸开
+    const from = p2.clone().add(new THREE.Vector3(0, (2 + 4 * i) * TS, 0));
+    branch(TB, from, dir, len, 5.2 * TS, 3, rng, tips);
+  }
+
   // 补枝：整体缩到 TS=0.62 之后枝量掉了近一半，远看略单薄（§19 遗留）。
   // 不加深递归 —— depth 4→5 会让 tips 从 72 涨到 144、几何翻倍；
   // 而是在现有枝梢里每两根抽一根短侧枝，再让侧枝自带一级小杈。

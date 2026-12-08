@@ -72,5 +72,12 @@
 - 状态：`IDLE(未挂监听) → ARMED(剑菜单开，前缀字符不记录) → COLLECTING(逐字符进 buf) → 提交即回 ARMED(清空 buf) → DISARM(卸监听+清 buf)`。`#` 是唯一分隔符、密码不能含 `#`；`##` 空串不发 RPC 不消耗限流；40 字符上限；COLLECTING 期间 Backspace 删末字符。
 - 边界加固：`openBuildMenu()` 非 sword 热点必须 `disarmOwnerEntry()`（防 `debug.menu()` 绕过 `closeBuildMenu` 残留监听）；`ownerCheck(p).catch(()=>{})`。
 - 回归 `tools/verify46.mjs`（`--online` 切线上，16 项）：打桩 `/rpc/owner_check`（`letmein` 解锁），本地注入假 `XIANXIA_CLOUDBASE` 让 `cloudConfig()` 非空，线上沿用真配置 → 零数据库写入。**本机 `page.keyboard.type` 每字符约 4~5 秒**，状态机用 `window.dispatchEvent(KeyboardEvent)` 合成事件驱动，末尾留一段真实键盘回归；`bringToFront()` 只需一次。
-- 入口版本现为 `?v=46a`（p0 / p1 一致）。线上部署只重传改动文件、排除 `/cloudbase.config.js`。
+- 入口版本现为 `?v=47a`（p0 / p1 一致；§46 时为 `46a`）。线上部署只重传改动文件、排除 `/cloudbase.config.js`。
 - 本轮改动并入 PR #6 分支 `feat/owner-delete-authfx-tree`，**不新增链式 PR**（#5 base=main → #6 base=#5 head 的链不变）。
+
+## §47 增量约定（2026-12-08 第 8 轮）
+
+- **神树向上枝**：`p0/src/summit.js` 的 8 条绕 Y 轴主枝（倾角 58°~96°）只负责「四周散开」，冠顶另由 `UP_ARMS=3` 冲天枝负责（9/18/27°、120° 方位错开、起点沿主干向上错层）。**新增枝必须放在 8 条主枝循环之后**，否则会改动既有 rng 消耗、把调好的侧面厚度搅乱。任何树形改动仍要同时看正面 / +x / −x / 仰视四向截图。
+- **认证动效**：朱印「主」已彻底移除，题字改「山 门 已 开」（不含「主」），认证成功以 `.fx-waves` 9 圈透明音波为主（三组延迟 0/.42/.86s 对应铜磬三响）。音波环**不要加 `filter:blur`**——1px 细线会被糊没；靠描边 alpha + 峰值 opacity 控制「透明感」。以后改这条链路保留「剑光 + 三响 + 透明音波」三层。
+- **无头截图经验**：swiftshader 下一次 `page.evaluate` 往返可能数秒，`authFx` 的触发 / 读 computed / 冻结帧必须合并进**一次 evaluate**，否则撞 3.2s 清理 timer；冻结帧拍完要抹掉内联样式再拍别的，避免音波环污染后续截图。回归脚本 `tools/verify47.mjs`（`--online` 切线上，7 项）。
+- **数据库清理边界**：只读核对若发现 `owner_session` / `owner_attempt` 有 `ok=true` 的真实校验记录，那是站主本人 6h 登录态，**不要当测试残留清掉**；脚本打桩产生的才算污染。

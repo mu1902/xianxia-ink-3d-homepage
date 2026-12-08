@@ -254,7 +254,7 @@
     color:var(--paper); background:var(--seal); border-color:var(--seal); letter-spacing:.10em;
   }
 
-  /* ---------- §45 认证成功动效：剑光 · 三响 · 朱印 ---------- */
+  /* ---------- §47 认证成功动效：剑光 · 三响 · 透明音波 ---------- */
   #authfx{ position:fixed; inset:0; z-index:68; pointer-events:none; opacity:0; }
   #authfx.on{ opacity:1; }
   #authfx .fx-flash{
@@ -279,27 +279,40 @@
   #authfx .fx-rings{ position:absolute; left:0; top:0; }
   #authfx .fx-rings i{
     position:absolute; left:50%; top:50%; width:190px; height:190px; margin:-95px 0 0 -95px;
-    border:1px solid rgba(120,170,190,.55); border-radius:50%; opacity:0;
-    box-shadow:inset 0 0 18px rgba(140,190,210,.22);
+    border:1px solid rgba(120,170,190,.38); border-radius:50%; opacity:0;
+    box-shadow:inset 0 0 18px rgba(140,190,210,.16);
   }
   #authfx.on .fx-rings i{ animation:fxRing 1.55s ease-out forwards; }
   #authfx.on .fx-rings i:nth-child(1){ animation-delay:0s; }
   #authfx.on .fx-rings i:nth-child(2){ animation-delay:.42s; }
   #authfx.on .fx-rings i:nth-child(3){ animation-delay:.86s; }
-  #authfx .fx-seal{
-    position:absolute; left:50%; top:50%; width:166px; height:166px; margin:-83px 0 0 -83px;
-    display:flex; align-items:center; justify-content:center;
-    font-family:"KaiTi","STKaiti","Songti SC",serif; font-size:96px; line-height:1;
-    color:#B0392E; background:rgba(248,246,239,.90);
-    border:5px double #B0392E; border-radius:4px;
-    box-shadow:0 0 0 1px rgba(176,57,46,.30), 0 14px 44px rgba(176,57,46,.16);
-    opacity:0; transform:scale(3.4) rotate(-14deg); filter:blur(6px);
+  /* §47 透明音波：三响各带 3 圈，共 9 圈。环体几乎无色，只靠极淡的
+     描边与内外微光读出「空气被推开」，越往外越透明，不是实体物件。 */
+  #authfx .fx-waves{ position:absolute; inset:0; }
+  #authfx .fx-waves i{
+    position:absolute; left:50%; top:50%;
+    width:160px; height:160px; margin:-80px 0 0 -80px;
+    border:1px solid rgba(146,198,220,.62); border-radius:50%;
+    box-shadow:0 0 0 1px rgba(146,198,220,.10), 0 0 26px rgba(146,198,220,.14),
+               inset 0 0 26px rgba(146,198,220,.10);
+    opacity:0;
   }
-  #authfx.on .fx-seal{ animation:fxSeal 2.0s .60s cubic-bezier(.16,1.05,.3,1) forwards; }
+  #authfx.on .fx-waves i{ animation:fxWave 1.9s cubic-bezier(.16,.62,.28,1) forwards; }
+  #authfx.on .fx-waves i:nth-child(1){ animation-delay:0s; }
+  #authfx.on .fx-waves i:nth-child(2){ animation-delay:.18s; }
+  #authfx.on .fx-waves i:nth-child(3){ animation-delay:.36s; }
+  #authfx.on .fx-waves i:nth-child(4){ animation-delay:.42s; }
+  #authfx.on .fx-waves i:nth-child(5){ animation-delay:.60s; }
+  #authfx.on .fx-waves i:nth-child(6){ animation-delay:.78s; }
+  #authfx.on .fx-waves i:nth-child(7){ animation-delay:.86s; }
+  #authfx.on .fx-waves i:nth-child(8){ animation-delay:1.04s; }
+  #authfx.on .fx-waves i:nth-child(9){ animation-delay:1.22s; }
   #authfx .fx-word{
     position:absolute; left:50%; bottom:24%; transform:translate(-50%,10px);
-    font-family:"KaiTi","STKaiti","Songti SC",serif; font-size:17px;
-    letter-spacing:.58em; color:#8E3F35; opacity:0;
+    font-family:"KaiTi","STKaiti","Songti SC",serif; font-size:19px;
+    letter-spacing:.52em; color:#8E3F35;
+    text-shadow:0 0 10px rgba(248,246,239,.95), 0 1px 2px rgba(248,246,239,.9);
+    opacity:0;
   }
   #authfx.on .fx-word{ animation:fxWord 1.8s 1.10s ease forwards; }
   canvas.authshake{ animation:authShake 1.7s cubic-bezier(.36,.07,.19,.97) both; }
@@ -312,15 +325,14 @@
   @keyframes fxSword{ 0%{transform:scaleY(0);opacity:0} 20%{transform:scaleY(1);opacity:1}
     72%{opacity:.75} 100%{transform:scaleY(1) scaleX(9);opacity:0} }
   @keyframes fxRing{ 0%{transform:scale(.16);opacity:0} 12%{opacity:.95} 100%{transform:scale(2.7);opacity:0} }
-  @keyframes fxSeal{
-    0%{opacity:0; transform:scale(3.4) rotate(-14deg); filter:blur(6px)}
-    42%{opacity:.96; transform:scale(.96) rotate(-3deg); filter:blur(0)}
-    54%{transform:scale(1.02) rotate(-3deg)}
-    80%{opacity:.96; transform:scale(1) rotate(-3deg)}
-    100%{opacity:0; transform:scale(1.06) rotate(-3deg); filter:blur(1.5px)}
+  @keyframes fxWave{
+    0%{ transform:scale(.10); opacity:0 }
+    10%{ opacity:.72 }
+    55%{ opacity:.30 }
+    100%{ transform:scale(7.2); opacity:0 }
   }
   @keyframes fxWord{
-    0%{opacity:0; transform:translate(-50%,10px)} 30%{opacity:.92; transform:translate(-50%,0)}
+    0%{opacity:0; transform:translate(-50%,10px)} 30%{opacity:1; transform:translate(-50%,0)}
     100%{opacity:0; transform:translate(-50%,-6px)}
   }
   @keyframes authShake{
@@ -578,6 +590,6 @@
 })();
 </script>
 <!-- §37 版本号：每轮改完源码后递增，强制浏览器重新解析入口 module -->
-<script type="module" src="./src/main.js?v=46a"></script>
+<script type="module" src="./src/main.js?v=47a"></script>
 </body>
 </html>

@@ -42,7 +42,13 @@ const boot = await page.evaluate(() => ({
 await page.evaluate(() => window.dispatchEvent(new CustomEvent('xianxia:owner', { detail: { owner: true } })));
 const fx = await page.evaluate(() => {
   const r = document.getElementById('authfx');
-  return { has: !!r, on: !!r?.classList.contains('on'), seal: !!r?.querySelector('.fx-seal') };
+  const w = r?.querySelector('.fx-word');
+  return {
+    has: !!r, on: !!r?.classList.contains('on'),
+    waves: r?.querySelectorAll('.fx-waves i').length || 0,
+    noSeal: !r?.querySelector('.fx-seal'),
+    word: (w?.textContent || '').replace(/\s/g, ''),
+  };
 });
 await new Promise(r => setTimeout(r, 3400));
 
