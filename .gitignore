@@ -17,6 +17,8 @@ desktop.ini
 *.log
 __pycache__/
 tools/_gh_*_tmp.py
+tools/_dbg*.mjs
+tools/_fxstill.mjs
 
 # ---- CloudBase 部署暂存目录（内含注入的 Publishable Key，不入库）----
 _deploy_stage/

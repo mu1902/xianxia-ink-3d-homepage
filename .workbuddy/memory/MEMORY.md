@@ -58,3 +58,35 @@
 - 教训：合并 #1 后立刻删 `feat/cloudbase-deploy-prep`，导致 base 为它的 #2 被 GitHub 判成 `closed / merged=False`（内容其实已随 #3 进入 main，但 PR 列表看起来像丢了一次合并）。
 - 合并方法用 `merge_method=merge` 保留原始 SHA；链式 base 下不要 squash，否则后续 PR 的 merge-base 失真。
 - 本机 `git fetch` 可用（`git push` 仍不通），对齐远端直接 `git fetch origin main && git merge --ff-only origin/main`。
+
+## §45 增量约定（2026-12-08 第 6 轮）
+
+- **后续部署不必取回 Publishable Key**：线上 `/cloudbase.config.js` 已含注入的 Key，仓库里那份永远留空。用 `manageHosting(upload, files=[...])` 显式列出改动文件即可，**排除两个 config**，避免把留空配置覆盖上去。上传后 CDN 自动失效（无 query 也返回新版，`max-age=300`）。
+- **站主删除链路**：`owner_delete_row(p_token,p_table,p_id)` 只放行 `messages|visits`，anon 仍无 DELETE；POST 用 `return=representation` 取回自增 id 才能删云端那行。以后新增「删除」类功能照此模式：特权 RPC + token 校验 + 表白名单，绝不直接给 anon 开表写权限。
+- **确认态放 JS 不放 DOM**：云端异步响应会重绘案头，纯 DOM 的「确认」按钮会被换掉导致第二下点空；`delAsk` 状态 + `paintDelButtons()` 局部改字是本项目已验证的做法，且不要整块重绘（会清掉用户正在输入的正文）。
+- 入口版本现为 `?v=45a`（p0 / p1 一致）。认证动效在 `p1/src/authfx.js`：剑鸣三响 + 朱印「主」，音频上下文必须在点击剑菜单的手势里 `primeAudio()` 先建好。神树主枝已改三维锥冠（`p0/src/summit.js`），任何树形改动都要同时看正面与侧面截图。
+
+## §46 密码输入状态机（2026-12-08 第 7 轮，用户逐条确认）
+
+- **四条规格（不要再改语义）**：① 必须先点「镇 山 古 剑」弹出小笺才启用；② 可输入任意字符，第一个 `#` 起始、第二个 `#` 完成并校验；③ 密码无效可重试但**必须重新输入 `#`**；④ 关闭剑菜单（含换建筑 / 半途关）立刻停止监控且残串作废。
+- 状态：`IDLE(未挂监听) → ARMED(剑菜单开，前缀字符不记录) → COLLECTING(逐字符进 buf) → 提交即回 ARMED(清空 buf) → DISARM(卸监听+清 buf)`。`#` 是唯一分隔符、密码不能含 `#`；`##` 空串不发 RPC 不消耗限流；40 字符上限；COLLECTING 期间 Backspace 删末字符。
+- 边界加固：`openBuildMenu()` 非 sword 热点必须 `disarmOwnerEntry()`（防 `debug.menu()` 绕过 `closeBuildMenu` 残留监听）；`ownerCheck(p).catch(()=>{})`。
+- 回归 `tools/verify46.mjs`（`--online` 切线上，16 项）：打桩 `/rpc/owner_check`（`letmein` 解锁），本地注入假 `XIANXIA_CLOUDBASE` 让 `cloudConfig()` 非空，线上沿用真配置 → 零数据库写入。**本机 `page.keyboard.type` 每字符约 4~5 秒**，状态机用 `window.dispatchEvent(KeyboardEvent)` 合成事件驱动，末尾留一段真实键盘回归；`bringToFront()` 只需一次。
+- 入口版本现为 `?v=47a`（p0 / p1 一致；§46 时为 `46a`）。线上部署只重传改动文件、排除 `/cloudbase.config.js`。
+- 本轮改动并入 PR #6 分支 `feat/owner-delete-authfx-tree`，**不新增链式 PR**（#5 base=main → #6 base=#5 head 的链不变）。
+
+## §47 增量约定（2026-12-08 第 8 轮）
+
+- **神树向上枝**：`p0/src/summit.js` 的 8 条绕 Y 轴主枝（倾角 58°~96°）只负责「四周散开」，冠顶另由 `UP_ARMS=3` 冲天枝负责（9/18/27°、120° 方位错开、起点沿主干向上错层）。**新增枝必须放在 8 条主枝循环之后**，否则会改动既有 rng 消耗、把调好的侧面厚度搅乱。任何树形改动仍要同时看正面 / +x / −x / 仰视四向截图。
+- **认证动效**：朱印「主」已彻底移除，题字改「山 门 已 开」（不含「主」），认证成功以 `.fx-waves` 9 圈透明音波为主（三组延迟 0/.42/.86s 对应铜磬三响）。音波环**不要加 `filter:blur`**——1px 细线会被糊没；靠描边 alpha + 峰值 opacity 控制「透明感」。以后改这条链路保留「剑光 + 三响 + 透明音波」三层。
+- **无头截图经验**：swiftshader 下一次 `page.evaluate` 往返可能数秒，`authFx` 的触发 / 读 computed / 冻结帧必须合并进**一次 evaluate**，否则撞 3.2s 清理 timer；冻结帧拍完要抹掉内联样式再拍别的，避免音波环污染后续截图。回归脚本 `tools/verify47.mjs`（`--online` 切线上，7 项）。
+- **数据库清理边界**：只读核对若发现 `owner_session` / `owner_attempt` 有 `ok=true` 的真实校验记录，那是站主本人 6h 登录态，**不要当测试残留清掉**；脚本打桩产生的才算污染。
+
+## §48 增量约定（2026-12-08 第 9 轮）
+
+- **§47 的「`UP_ARMS=3` 冲天枝 + 新增枝必须放在 8 条主枝之后」约定已作废**：本轮把 8 条锥冠主枝与 3 条冲天枝**合并重构成 12 条斐波那契球面主枝**（`u=cos(tilt)` 纬度均匀 +0.94→−0.45、方位黄金角、`len=(64+38·max(0,u))·TS`），球面采样天然含向上枝。以后改树形以这套球面循环为基准，不要再单独补「冲天枝」。
+- **球形度必须以「世界坐标」测**：实例矩阵是放大前局部坐标，必须应用 mesh 的 `scale/position` 换算才对得上用户所见 —— `CROWN_K=1.45` 只放大 x/z 是历次形状错位的元凶。`tools/verify48.mjs` 已封装该测量 + 9 项断言 + 五视角截图（`--online` 切线上）。
+- **别用非归一化 `dir` 做竖直预拉伸**：`branch()` 子段会 `normalize()`、长度固定，只有第一段吃到拉伸；实测纵向 RMS 反从 60.6 掉到 49.3。要补偿只能用 `len`。
+- **花团与枝架必须一起看**：`clusters` 用实测 `crown/maxR/maxDy` 定位，枝架变它自动跟着变。本轮把花团径向 `0.80→1.05`、z 压缩 `0.72→0.95`、`CL_N 960→1280`，才从「竖长小球」变成贴枝的近正球（ball 0.96）；只改枝架不改花团，仍会看到「球浮在枝外」。
+- `crownR` 上涨只影响 `seasonfx.uSpread`；`aura` / `sigil` 走固定 `fxR = R·1.02`，神光 / 星芒 / 法阵尺寸不随树形漂移。
+- 入口版本现为 `?v=48a`（p0 / p1 一致）。线上部署只重传改动文件、排除 `/cloudbase.config.js`。

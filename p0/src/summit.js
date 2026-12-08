@@ -480,29 +480,49 @@ export function createSummit(paper, inkDeep, inkMid, basin) {
   TB.tube(V(p1), V(p2), 10.5 * TS, 8.0 * TS, 9);
 
   const tips = [];
-  /* §37「3 主分叉 → 5 主分叉，树冠张开 > 180°」。
-   * 旧版从 p2 只发一次 branch(depth4)：首层 n=3，三枝都围绕「向上」小幅
-   * 随机偏转（0.40~1.02 rad），整体收成一束锥形，张角远不到 180°。
-   * 现在显式发 5 条主枝，在 x-y 平面按扇形铺开：竖直为 0，左右各到 ±108°，
-   * 总跨度 216° > 180° —— 最外两枝 cos(±108°)<0 会略向下翻卷，读成
-   * 「撑开的华盖 / 覆顶的神木」而不是「一束朝天的枝条」。
-   * 每条主枝再走 branch(depth3) 细分（首层 3 叉、其后 2 叉），枝梢 tips
-   * 由 36 涨到约 60，花点 / 花团随之加密，冠才不会因摊宽而变秃。
-   * z 给一点前后错落，避免 5 条主枝共面像纸片。 */
-  const ARMS = 5;
-  const ARM_SPAN = Math.PI * 1.20;      // 216° > 180°
+  /* §48 用户：「树枝和树冠特效不匹配，让树枝近似形成一个球体，
+   * 匹配上球形的树冠四季特效」。
+   *
+   * 实测（tools/_dbg48.mjs 读实例矩阵）把「不匹配」量化了，不是感觉问题：
+   *   枝架（花瓣实例，局部坐标） RMS = [51.0, 28.7, 63.6]  → 横摊的扁盘
+   *   花团（球面分布特效）       RMS = [33.7, 53.7, 24.2]  → 竖长的球
+   * 再经 §36 的 CROWN_K=1.45 只放大 x/z、不动 y：枝架变成 [74, 29, 92] 的
+   * 薄盘，花团反倒被拉成 [49, 54, 35] 的近正球 —— 两者形状几乎相反，
+   * 于是仰视时读作「一团球飘在摊开的枝条上方」。
+   *
+   * 根因两层：
+   *   ① §45 的 8 条主枝倾角 58°~96°（自竖直）全挤在水平附近 / 略下垂，
+   *      §47 的 3 根冲天枝只补了冠顶一个尖 —— 合起来仍是「摊开的伞盖」；
+   *   ② §36 的 CROWN_K 只放大 x/z，把任何形状再压扁一档。
+   *
+   * 改法：把 8+3 两套循环合并成一套「斐波那契球面主枝」——
+   *   · u = cos(tilt) 在纬度上均匀分层（近顶 → 赤道 → 略下垂），方位按
+   *     黄金角 137.5° 递增，球面采样在任意水平角都不重合成扇骨；
+   *     球面天然含「向上枝」，§47 的诉求自动满足，不必另发一束星芒；
+   *   · 竖直预拉伸：极向（|u|→1）枝长 ×1.45、赤道（u≈0）保持 67×TS，
+   *     正好抵消 CROWN_K 只放大 x/z 的压扁 —— 放大后三向近似等径，
+   *     读成球而不是横摊的盘；赤道长度不变 → maxR / crownR 不漂，
+   *     halo / rays / 法阵 / 四季粒子的尺寸锚点一个都不用动；
+   *   · 下半球不额外加长（避免长枝插进石台 / 湖面），下缘仍由既有
+   *     9 条垂枝补；起点沿主干错层，不再全从一点放射；
+   *   · 照旧走 branch(depth4)，自带子树梢与花点，球壳有厚度而非几根直棍。
+   * 总枝数 8+3 → 12，几何量基本不变；花团用实测 maxR / maxDy 定位，
+   * 枝架一变圆它会同步变圆，二者自动同心同形。 */
+  const ARMS = 12;
+  const GOLD = Math.PI * (3 - Math.sqrt(5));      // 137.5°
   for (let i = 0; i < ARMS; i++) {
-    const f = ARMS === 1 ? 0.5 : i / (ARMS - 1);
-    const a = (f - 0.5) * ARM_SPAN;     // -108° .. +108°
-    const zJ = (i - (ARMS - 1) / 2) * 0.10;
-    const dir = new THREE.Vector3(Math.sin(a), Math.cos(a), zJ)
-      .normalize().add(new THREE.Vector3(0, 0.10, 0)).normalize();
-    /* 第一版主枝 len≈78×TS、递归 depth=3：五条又长又直的枝从一点放射，
-       远看像「星芒爆炸」而非华盖。缩短主枝、把递归加深到 4，
-       让每条主枝末端再分出更密的枝梢团 —— 张角仍是 216°，但读成
-       「五臂托起的伞盖」，且 tips 从 ~60 涨到 ~120，花点才铺得满。 */
-    const len = (52 + 13 * Math.cos(a * 0.5)) * TS;
-    branch(TB, p2, dir, len, 6.6 * TS, 4, rng, tips);
+    const u  = 0.94 - 1.39 * (i / (ARMS - 1));   // cos(tilt)：+0.94 → −0.45（20°~117°）
+    const az = i * GOLD + 0.42;                   // 水平方位
+    const s  = Math.sqrt(Math.max(0, 1 - u * u));
+    const dir = new THREE.Vector3(s * Math.cos(az), u, s * Math.sin(az)); // 单位向量
+    /* 极向枝略长（u→1 时 +38TS），把上半球撑起来，部分抵消 CROWN_K 的压扁；
+     * 赤道 64TS 维持原冠幅量级。试过给 dir 的 y 分量直接乘 1.45（不归一化），
+     * 但 branch() 子段会 normalize、长度固定，只有第一段吃到拉伸，实测反而
+     * 把纵向 RMS 压回 49 —— 不如老实用 len 补偿。下半球不额外加长，
+     * 免得垂枝扎进石台 / 湖面，球下缘交给既有 9 条垂枝补。 */
+    const len = (64 + 38 * Math.max(0, u)) * TS;
+    const from = p2.clone().add(new THREE.Vector3(0, ((i * 5) % 20 - 6) * TS, 0));
+    branch(TB, from, dir, len, 6.6 * TS, 4, rng, tips);
   }
 
   // 补枝：整体缩到 TS=0.62 之后枝量掉了近一半，远看略单薄（§19 遗留）。
@@ -634,15 +654,22 @@ export function createSummit(paper, inkDeep, inkMid, basin) {
    * 48 片 × 1.3~2.4 倍的第一版在 900px 主画面里只有 7px，仍读作「几点淡红」。
    * 120 片铺满实测冠幅（maxR），单片 1.0~2.0 倍 —— 有间隙的密集点，
    * 远看是一团花，近看仍是点花，而不是一块红气球。 */
-  const CL_N = 960;   // §37 花团 480→960：冠幅 ×1.63 后面积 ×2.66，同比补量才不显秃
+  /* §48 花团「同心化」：实测放大后花团 RMS 只有 [50, 63, 35]（竖长小球），
+   * 而球化后的枝架是 [96, 61, 100] —— 花团既小了一圈、形状又相反，
+   * 仰视时就读成「一团球浮在枝条上方」。两处系数配套放开：
+   *   · 径向 0.80→1.05、z 压缩 0.72→0.95：横向铺到枝架量级，
+   *     纵向仍按 u·maxDy·0.90，于是花团从竖长球变成近正球；
+   *   · 面积约 ×1.7，实例 960→1280 补回密度，冬季才不会只剩几点霜。
+   * 花团仍以实测 crown 为心、maxR / maxDy 为界，不写死任何坐标。 */
+  const CL_N = 1280;  // §37 960 → §48 1280：铺开后同比补量
   const clusters = new THREE.InstancedMesh(petalGeo, clusterMat, CL_N);
   for (let i = 0; i < CL_N; i++) {
     const a = rng() * Math.PI * 2, u = rng() * 2 - 1;
-    const rr = (0.06 + rng() * 0.80) * maxR * Math.sqrt(1 - u * u);
+    const rr = (0.06 + rng() * 1.05) * maxR * Math.sqrt(1 - u * u);
     dummy.position.set(
       crown.x + Math.cos(a) * rr,
       crown.y + u * maxDy * 0.90,
-      crown.z + Math.sin(a) * rr * 0.72);
+      crown.z + Math.sin(a) * rr * 0.95);
     dummy.rotation.set(rng() * 0.5, rng() * Math.PI * 2, (rng() - 0.5) * 0.9);
     dummy.scale.setScalar(0.85 + rng() * 0.85);
     dummy.updateMatrix();

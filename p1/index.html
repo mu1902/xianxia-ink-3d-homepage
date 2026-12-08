@@ -241,6 +241,113 @@
   #cDesk .list .it{ cursor:pointer; }
   #cDesk .list .it:hover{ background:rgba(46,46,42,.05); }
   #cDesk #cAQuery{ margin-top:10px; }
+  /* §45 站主删除：清单每条右上角一枚小「删」，点一次变「确 认」，再点才真删 */
+  #cDesk #cMsgName{ margin-bottom:8px; }
+  #cDesk .list .it{ position:relative; }
+  #cDesk .list .it .del{
+    float:right; margin-left:8px; font-family:inherit; font-size:11px; letter-spacing:.06em;
+    color:var(--mute); background:transparent; border:1px solid rgba(46,46,42,.22);
+    padding:1px 6px; cursor:pointer; line-height:1.5;
+  }
+  #cDesk .list .it .del:hover{ color:var(--seal); border-color:rgba(176,57,46,.55); }
+  #cDesk .list .it .del.ask{
+    color:var(--paper); background:var(--seal); border-color:var(--seal); letter-spacing:.10em;
+  }
+
+  /* ---------- §47 认证成功动效：剑光 · 三响 · 透明音波 ---------- */
+  #authfx{ position:fixed; inset:0; z-index:68; pointer-events:none; opacity:0; }
+  #authfx.on{ opacity:1; }
+  #authfx .fx-flash{
+    position:absolute; inset:0; opacity:0;
+    background:radial-gradient(circle at 50% 46%, rgba(214,235,245,.62), rgba(214,235,245,0) 64%);
+  }
+  #authfx.on .fx-flash{ animation:fxFlash 1.7s ease-out forwards; }
+  #authfx .fx-sweep{
+    position:absolute; left:-8%; top:49.6%; width:116%; height:2px;
+    background:linear-gradient(90deg, rgba(150,205,225,0), rgba(150,205,225,.85), rgba(150,205,225,0));
+    transform:scaleX(0); transform-origin:50% 50%; filter:blur(.5px);
+  }
+  #authfx.on .fx-sweep{ animation:fxSweep 1.05s .10s ease-out forwards; }
+  #authfx .fx-sword{
+    position:absolute; left:50%; top:-12%; width:2px; height:124%; margin-left:-1px;
+    background:linear-gradient(to bottom, rgba(120,170,190,0) 0%, rgba(150,200,220,.85) 44%,
+      rgba(226,244,250,.98) 50%, rgba(150,200,220,.85) 56%, rgba(120,170,190,0) 100%);
+    box-shadow:0 0 16px rgba(150,200,220,.55);
+    transform:scaleY(0); transform-origin:50% 50%;
+  }
+  #authfx.on .fx-sword{ animation:fxSword 1.0s cubic-bezier(.2,.7,.3,1) forwards; }
+  #authfx .fx-rings{ position:absolute; left:0; top:0; }
+  #authfx .fx-rings i{
+    position:absolute; left:50%; top:50%; width:190px; height:190px; margin:-95px 0 0 -95px;
+    border:1px solid rgba(120,170,190,.38); border-radius:50%; opacity:0;
+    box-shadow:inset 0 0 18px rgba(140,190,210,.16);
+  }
+  #authfx.on .fx-rings i{ animation:fxRing 1.55s ease-out forwards; }
+  #authfx.on .fx-rings i:nth-child(1){ animation-delay:0s; }
+  #authfx.on .fx-rings i:nth-child(2){ animation-delay:.42s; }
+  #authfx.on .fx-rings i:nth-child(3){ animation-delay:.86s; }
+  /* §47 透明音波：三响各带 3 圈，共 9 圈。环体几乎无色，只靠极淡的
+     描边与内外微光读出「空气被推开」，越往外越透明，不是实体物件。 */
+  #authfx .fx-waves{ position:absolute; inset:0; }
+  #authfx .fx-waves i{
+    position:absolute; left:50%; top:50%;
+    width:160px; height:160px; margin:-80px 0 0 -80px;
+    border:1px solid rgba(146,198,220,.62); border-radius:50%;
+    box-shadow:0 0 0 1px rgba(146,198,220,.10), 0 0 26px rgba(146,198,220,.14),
+               inset 0 0 26px rgba(146,198,220,.10);
+    opacity:0;
+  }
+  #authfx.on .fx-waves i{ animation:fxWave 1.9s cubic-bezier(.16,.62,.28,1) forwards; }
+  #authfx.on .fx-waves i:nth-child(1){ animation-delay:0s; }
+  #authfx.on .fx-waves i:nth-child(2){ animation-delay:.18s; }
+  #authfx.on .fx-waves i:nth-child(3){ animation-delay:.36s; }
+  #authfx.on .fx-waves i:nth-child(4){ animation-delay:.42s; }
+  #authfx.on .fx-waves i:nth-child(5){ animation-delay:.60s; }
+  #authfx.on .fx-waves i:nth-child(6){ animation-delay:.78s; }
+  #authfx.on .fx-waves i:nth-child(7){ animation-delay:.86s; }
+  #authfx.on .fx-waves i:nth-child(8){ animation-delay:1.04s; }
+  #authfx.on .fx-waves i:nth-child(9){ animation-delay:1.22s; }
+  #authfx .fx-word{
+    position:absolute; left:50%; bottom:24%; transform:translate(-50%,10px);
+    font-family:"KaiTi","STKaiti","Songti SC",serif; font-size:19px;
+    letter-spacing:.52em; color:#8E3F35;
+    text-shadow:0 0 10px rgba(248,246,239,.95), 0 1px 2px rgba(248,246,239,.9);
+    opacity:0;
+  }
+  #authfx.on .fx-word{ animation:fxWord 1.8s 1.10s ease forwards; }
+  canvas.authshake{ animation:authShake 1.7s cubic-bezier(.36,.07,.19,.97) both; }
+  @keyframes fxFlash{
+    0%{opacity:0} 8%{opacity:.90} 22%{opacity:0} 38%{opacity:.58}
+    50%{opacity:0} 66%{opacity:.36} 80%{opacity:0} 100%{opacity:0}
+  }
+  @keyframes fxSweep{ 0%{transform:scaleX(0);opacity:0} 32%{transform:scaleX(1);opacity:1}
+    100%{transform:scaleX(1) scaleY(7);opacity:0} }
+  @keyframes fxSword{ 0%{transform:scaleY(0);opacity:0} 20%{transform:scaleY(1);opacity:1}
+    72%{opacity:.75} 100%{transform:scaleY(1) scaleX(9);opacity:0} }
+  @keyframes fxRing{ 0%{transform:scale(.16);opacity:0} 12%{opacity:.95} 100%{transform:scale(2.7);opacity:0} }
+  @keyframes fxWave{
+    0%{ transform:scale(.10); opacity:0 }
+    10%{ opacity:.72 }
+    55%{ opacity:.30 }
+    100%{ transform:scale(7.2); opacity:0 }
+  }
+  @keyframes fxWord{
+    0%{opacity:0; transform:translate(-50%,10px)} 30%{opacity:1; transform:translate(-50%,0)}
+    100%{opacity:0; transform:translate(-50%,-6px)}
+  }
+  @keyframes authShake{
+    0%,100%{ transform:scale(1.02) translate3d(0,0,0) }
+    4%{ transform:scale(1.02) translate3d(-8px,3px,0) }
+    8%{ transform:scale(1.02) translate3d(7px,-3px,0) }
+    12%{ transform:scale(1.02) translate3d(-4px,2px,0) }
+    16%{ transform:scale(1.02) translate3d(0,0,0) }
+    44%{ transform:scale(1.02) translate3d(-6px,2px,0) }
+    48%{ transform:scale(1.02) translate3d(5px,-2px,0) }
+    52%{ transform:scale(1.02) translate3d(0,0,0) }
+    88%{ transform:scale(1.02) translate3d(-4px,1px,0) }
+    92%{ transform:scale(1.02) translate3d(3px,-1px,0) }
+    96%{ transform:scale(1.02) translate3d(0,0,0) }
+  }
 
   /* ---------- 建筑悬浮提示卡（跟随鼠标，pointer-events 关掉，不挡点击） ---------- */
   #hot{
@@ -483,6 +590,6 @@
 })();
 </script>
 <!-- §37 版本号：每轮改完源码后递增，强制浏览器重新解析入口 module -->
-<script type="module" src="./src/main.js?v=44a"></script>
+<script type="module" src="./src/main.js?v=48a"></script>
 </body>
 </html>

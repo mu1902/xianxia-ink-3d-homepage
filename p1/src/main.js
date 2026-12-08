@@ -11,12 +11,13 @@ import {
   loadArticles, addArticle, updateArticle, deleteArticle, searchArticles, syncArticles,
 } from './articles.js';
 import {
-  getName, setName, loadMessages, postMessage,
-  signIn, visitStats, syncVisits,
+  getName, setName, loadMessages, postMessage, deleteMessage,
+  signIn, visitStats, syncVisits, deleteVisit,
   escapeHtml, fmtTime, systemHour,
 } from './features.js';
 import { dataMode } from './cloud.js';
 import { isOwner, armOwnerEntry, disarmOwnerEntry, ownerCheck, ownerClear } from './owner.js';
+import { authFx, primeAudio } from './authfx.js';
 
 /* 关闭色彩管理：与 p0 一致，墨色按 sRGB 原值混合 */
 THREE.ColorManagement.enabled = false;
@@ -462,6 +463,8 @@ function nameSection() {
 function boardSection() {
   return `<div class="sec">
     <label>留 言 石 壁</label>
+    <input id="msgName" type="text" maxlength="16"
+      placeholder="题 名（必 填）" value="${escapeHtml(getName())}">
     <textarea id="msgBody" maxlength="200" placeholder="一 句 话 ，题 在 崖 上"></textarea>
     <button class="btn" id="msgSend" type="button">题 上</button>
     <div id="msgList" class="empty">云 中 取 墨 …</div>
@@ -515,12 +518,17 @@ panel.addEventListener('click', async e => {
     return;
   }
   if (t.id === 'msgSend') {
+    const nameEl = document.getElementById('msgName');
     const bodyEl = document.getElementById('msgBody');
+    const name = (nameEl?.value || '').trim();
     const text = (bodyEl.value || '').trim();
+    if (!name) { toast('留 言 须 先 题 名'); nameEl?.focus(); return; }
     if (!text) { toast('题 一 句 再 说'); return; }
     t.disabled = true;
-    const r = await postMessage(getName() || '无名', text);
+    const r = await postMessage(name, text);
     t.disabled = false;
+    setName(name);
+    renderWho();
     bodyEl.value = '';
     await fillMessages();
     toast(r.source === 'cloud' ? '已 题 于 云 端' : '已 题 于 本 地 石 壁');
@@ -555,7 +563,9 @@ let artMode = 'view';
 let artDraft = null;
 let artQuery = '';
 let artDeleteAsk = false;
-
+/* §45 删除确认状态放在 JS 里，不放 DOM：云端 POST 的 representation 回来时会
+ * 重绘案头，若「确认」只写在按钮上，新按钮会丢掉确认态，第二下就点空。 */
+let delAsk = null;
 /* ================= §28 建筑菜单（全站统一） =================
  * 点击任何建筑都先出这一张中式小笺：
  *   功能建筑（sign / board / articles）：「在此处俯览」+「进入该建筑」两项
@@ -602,7 +612,13 @@ function openBuildMenu(h, x, y) {
 
   // §44 门禁：只有在「镇 山 古 剑」这张笺上，后台才开始吃 #...# 之间的按键。
   // 不显示输入框、不提示、不校验回显 —— 游客完全看不出这里有东西。
-  if (h.id === 'sword') armOwnerEntry();
+  // §45 顺手在这一次点击（用户手势）里把音频上下文建好，等校验回来再响，
+  // 否则浏览器会以「非手势触发」为由把钟声掐掉。
+  // §46 防御：真实画布点击会先 closeBuildMenu()（已 disarm），但调试 / 未来若
+  // 有别的入口直接把剑菜单换成别的建筑菜单，这里也必须立刻卸掉监听、清空 buf，
+  // 保证「关闭神剑菜单就不再监控密码输入」在任何路径下都成立。
+  if (h.id === 'sword') { armOwnerEntry(); primeAudio(); }
+  else disarmOwnerEntry();
 }
 
 bOverlook.addEventListener('click', () => {
@@ -708,12 +724,17 @@ function renderDesk() {
       <input id="cName" type="text" maxlength="16" placeholder="题 名（留 白 即 无 名）" value="${escapeHtml(getName())}">
       <button class="seal" id="cSign" type="button">钤 印 签 到</button>
       <div class="stat">碑 上 已 有 <b>${st.people}</b> 人 · 共 <b>${st.total}</b> 次<br>同 一 日 只 记 一 次</div>
-      <div class="tip">签 到 之 后，名 字 刻 上 碑 面，并 盖 一 方 朱 印。</div>`;
+      ${isOwner() ? `<div class="list" id="cVList">${visitListHtml()}</div>
+      <div class="tip">站 主 可 抹 去 任 一 条 题 名 · 再 点 一 次 才 确 认</div>`
+      : `<div class="tip">签 到 之 后，名 字 刻 上 碑 面，并 盖 一 方 朱 印。</div>`}`;
+    paintDelButtons();
     return;
   }
 
   if (cKind === 'board') {
     cBody.innerHTML = `
+      <input id="cMsgName" type="text" maxlength="16"
+        placeholder="题 名（必 填）" value="${escapeHtml(getName())}">
       <textarea id="cMsg" maxlength="200" placeholder="题 一 句，系 于 简 上"></textarea>
       <button class="seal" id="cPost" type="button">题 于 简</button>
       <div class="pager">
@@ -721,7 +742,7 @@ function renderDesk() {
         <span id="cPage">1 / 1</span>
         <button id="cNext" type="button">后 简 ›</button>
       </div>
-      <div class="tip">长 留 言 分 作 数 简 · 翻 页 可 读 全 文</div>
+      <div class="tip">长 留 言 分 作 数 简 · 翻 页 可 读 全 文${isOwner() ? ' · 站 主 可 删' : ''}</div>
       <div class="list" id="cList"><span class="tip">云 中 取 墨 …</span></div>`;
     renderDeskMessages();
     return;
@@ -750,6 +771,34 @@ function renderDesk() {
     <input id="cAQuery" type="text" maxlength="20" placeholder="搜 卷 名 / 正 文" value="${escapeHtml(artQuery)}">
     <div class="list" id="cAList">${artListHtml(searchArticles(artQuery))}</div>
     <div class="tip">拖 动 卷 面 · 左 右 展 读 全 卷。此 处 只 管 文 稿；题 名 去 洞 府，留 言 去 听 涛 亭。</div>`;
+}
+
+/** §45 站主视角的题名簿：最近 8 条，可逐条抹去（云端走 owner_delete_row）。 */
+function visitListHtml() {
+  const list = visitStats().list.slice(0, 8);
+  if (!list.length) return '<span class="tip">碑 上 尚 无 名</span>';
+  return list.map((v, i) =>
+    `<div class="it"><button class="del" type="button" data-del-visit="${i}">删</button>`
+    + `<em>${escapeHtml(v.name)}</em><i>${fmtTime(v.at)}</i></div>`).join('');
+}
+
+function delKeyOf(btn) {
+  return btn.dataset.delMsg != null
+    ? { kind: 'msg', key: String(btn.dataset.delMsg) }
+    : { kind: 'visit', key: String(btn.dataset.delVisit) };
+}
+function isAsking(kind, key) {
+  return !!delAsk && delAsk.kind === kind && delAsk.key === key
+    && Date.now() - delAsk.at < 3200;
+}
+/** 只改按钮文字，不整块重绘 —— 重绘会清掉用户正在写的留言正文。 */
+function paintDelButtons() {
+  document.querySelectorAll('#cBody .del').forEach(b => {
+    const { kind, key } = delKeyOf(b);
+    const ask = isAsking(kind, key);
+    b.textContent = ask ? '确 认' : '删';
+    b.classList.toggle('ask', ask);
+  });
 }
 
 function artListHtml(list) {
@@ -848,12 +897,58 @@ function renderDeskMessages() {
   if (!slice.length) {
     listEl.innerHTML = '<span class="tip">竹 简 尚 空，可 题 第 一 句。</span>';
   } else {
-    listEl.innerHTML = slice.map(m =>
-      `<div class="it"><em>${escapeHtml(m.name || '无名')}</em>`
-      + `<i>${fmtTime(m.created_at)}</i><br>${escapeHtml(m.body)}</div>`).join('');
+    const owner = isOwner();
+    listEl.innerHTML = slice.map((m, i) => {
+      const del = owner
+        ? `<button class="del" type="button" data-del-msg="${page * per + i}">删</button>` : '';
+      return `<div class="it">${del}<em>${escapeHtml(m.name || '无名')}</em>`
+        + `<i>${fmtTime(m.created_at)}</i><br>${escapeHtml(m.body)}</div>`;
+    }).join('');
   }
   if (pageEl) pageEl.textContent = `${page + 1} / ${pages}`;
   if (msgsFailed) toast('云 端 未 通 · 已 读 本 地');
+  paintDelButtons();
+}
+
+function onDeleteClick(btn) {
+  const { kind, key } = delKeyOf(btn);
+  if (isAsking(kind, key)) {
+    delAsk = null;
+    if (kind === 'msg') doDeleteMsg(Number(key));
+    else doDeleteVisit(Number(key));
+    return;
+  }
+  delAsk = { kind, key, at: Date.now() };
+  paintDelButtons();
+  setTimeout(() => {
+    if (delAsk && delAsk.kind === kind && delAsk.key === key && Date.now() - delAsk.at >= 3200) {
+      delAsk = null;
+    }
+    paintDelButtons();
+  }, 3250);
+}
+
+async function doDeleteMsg(idx) {
+  const item = msgs[idx];
+  if (!item) return;
+  const r = await deleteMessage(item);
+  if (!r.ok) { toast('删 除 未 成 · 权 限 已 失'); return; }
+  const res = await loadMessages();
+  msgs = res.items;
+  msgsFailed = res.failed;
+  interior.setMessages(msgs, 0);
+  renderDesk();
+  toast('已 删 此 题');
+}
+
+async function doDeleteVisit(idx) {
+  const v = visitStats().list[idx];
+  if (!v) return;
+  const r = await deleteVisit(v);
+  if (!r.ok) { toast('删 除 未 成 · 权 限 已 失'); return; }
+  interior.setVisits(visitStats());
+  renderDesk();
+  toast('已 抹 去 此 名');
 }
 
 function doSign() {
@@ -868,13 +963,18 @@ function doSign() {
 }
 
 async function doPost() {
+  const nameEl = document.getElementById('cMsgName');
   const el = document.getElementById('cMsg');
+  const name = (nameEl?.value || '').trim();
   const text = (el?.value || '').trim();
+  if (!name) { toast('留 言 须 先 题 名'); nameEl?.focus(); return; }
   if (!text) { toast('题 一 句 再 说'); return; }
   const btn = document.getElementById('cPost');
   if (btn) btn.disabled = true;
-  const r = await postMessage(getName() || '无名', text);
+  const r = await postMessage(name, text);
   if (btn) btn.disabled = false;
+  setName(name);
+  renderWho();
   const res = await loadMessages();
   msgs = res.items;
   msgsFailed = res.failed;
@@ -885,6 +985,9 @@ async function doPost() {
 
 cBody.addEventListener('click', e => {
   const t = e.target;
+  if (t.classList && t.classList.contains('del')) { onDeleteClick(t); return; }
+  // 点别处即取消待确认；重绘类操作自己在末尾 paintDelButtons()
+  if (delAsk) { delAsk = null; paintDelButtons(); }
   if (t.id === 'cSign') doSign();
   else if (t.id === 'cPost') doPost();
   else if (t.id === 'cPrev') { interior.nextPage(-1); renderDeskMessages(); }
@@ -1272,9 +1375,11 @@ syncArticles().then(r => { if (r?.changed) applyCloudData('articles'); }).catch(
 syncVisits().then(r => { if (r?.changed) applyCloudData('visits'); }).catch(() => {});
 window.addEventListener('xianxia:data', e => applyCloudData(e.detail?.kind));
 
-// §44 门禁解锁 / 失效时重绘案头：唯一的变化就是「新卷 / 修卷 / 删卷」出现或消失
-window.addEventListener('xianxia:owner', () => {
-  if (interior.active && cKind === 'articles') renderDesk();
+// §44 门禁解锁 / 失效时重绘案头：解锁多出「新卷 / 修卷 / 删卷」与留言 / 题名的删除钮，
+// 失效则收回。§45 解锁成功时放一段「剑鸣三响 · 朱印落定」。
+window.addEventListener('xianxia:owner', e => {
+  if (e.detail?.owner) authFx();
+  if (interior.active) renderDesk();
 });
 
 tick();
@@ -1289,10 +1394,12 @@ window.__P1 = {
   state, nav, grove, vista, PATH, camera,
   interior, enterChamber, leaveChamber, activateHotspot,
   features: {
-    getName, setName, loadMessages, postMessage, signIn, visitStats, syncVisits, dataMode,
+    getName, setName, loadMessages, postMessage, deleteMessage,
+    signIn, visitStats, syncVisits, deleteVisit, dataMode,
     // 文稿卷匣的数据层（无头验证 / 批量导入用）
     articles: { loadArticles, addArticle, updateArticle, deleteArticle, searchArticles, syncArticles },
   },
+  authFx,
   // §44 站主门禁（无头验证用；真实入口是「镇 山 古 剑」菜单上的 #...# 按键）
   owner: { isOwner, ownerCheck, ownerClear, armOwnerEntry, disarmOwnerEntry },
   toggleSummit, openPanel, pickHotspot, applyState,
