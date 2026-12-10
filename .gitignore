@@ -22,3 +22,6 @@ tools/_fxstill.mjs
 
 # ---- CloudBase 部署暂存目录（内含注入的 Publishable Key，不入库）----
 _deploy_stage/
+
+# ---- 无头验证生成的报告（截图已由 p1/*.png 规则忽略）----
+p1/_v5*_report.json
